@@ -1,116 +1,44 @@
-export const SENAMHI_BASE_URL = "https://www.senamhi.gob.pe/?p=aviso-meteorologico";
-export const SENAMHI_MAP_URL =
-  "https://www.senamhi.gob.pe/mapas/mapa-avisos-meteorologicos/index.php";
+export const SENAMHI_API_URL = "https://servicios.senamhi.gob.pe/api/risks/weather-warnings";
+export const SENAMHI_WARNING_URL =
+  "https://observatorio.senamhi.gob.pe/gestion-riesgo-desastres/avisos-meteorologicos";
 
-export const SENAMHI_DEPARTMENTS = new Set([
-  "amazonas",
-  "ancash",
-  "apurimac",
-  "arequipa",
-  "ayacucho",
-  "cajamarca",
-  "callao",
-  "cusco",
-  "huancavelica",
-  "huanuco",
-  "ica",
-  "junin",
-  "la-libertad",
-  "lambayeque",
-  "lima",
-  "loreto",
-  "madre-de-dios",
-  "moquegua",
-  "pasco",
-  "piura",
-  "puno",
-  "san-martin",
-  "tacna",
-  "tumbes",
-  "ucayali",
-]);
+const SENAMHI_DEPARTMENT_IDS = {
+  amazonas: "01",
+  ancash: "02",
+  apurimac: "03",
+  arequipa: "04",
+  ayacucho: "05",
+  cajamarca: "06",
+  callao: "07",
+  cusco: "08",
+  huancavelica: "09",
+  huanuco: "10",
+  ica: "11",
+  junin: "12",
+  "la-libertad": "13",
+  lambayeque: "14",
+  lima: "15",
+  loreto: "16",
+  "madre-de-dios": "17",
+  moquegua: "18",
+  pasco: "19",
+  piura: "20",
+  puno: "21",
+  "san-martin": "22",
+  tacna: "23",
+  tumbes: "24",
+  ucayali: "25",
+};
+
+export const SENAMHI_DEPARTMENTS = new Set(Object.keys(SENAMHI_DEPARTMENT_IDS));
 
 export function getSenamhiUrl(department = "arequipa") {
   if (!SENAMHI_DEPARTMENTS.has(department)) {
     throw new Error(`Unsupported SENAMHI department: ${department}`);
   }
-  return `${SENAMHI_BASE_URL}&dp=${department}`;
-}
-
-function decodeEntities(value) {
-  return value
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&oacute;/gi, "ó")
-    .replace(/&aacute;/gi, "á")
-    .replace(/&eacute;/gi, "é")
-    .replace(/&iacute;/gi, "í")
-    .replace(/&uacute;/gi, "ú")
-    .replace(/&ntilde;/gi, "ñ")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) =>
-      String.fromCodePoint(Number.parseInt(code, 16)),
-    );
-}
-
-function textFromHtml(value) {
-  return decodeEntities(value.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
-}
-
-function attributesFromTag(tag) {
-  return Object.fromEntries(
-    [...tag.matchAll(/([a-z][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map(
-      (match) => [match[1].toLowerCase(), decodeEntities(match[2] ?? match[3] ?? "")],
-    ),
-  );
-}
-
-export function parseAffectedDepartments(html) {
-  const normalized = decodeEntities(html).normalize("NFD").replace(/\p{Diacritic}/gu, "");
-  const heading = normalized.match(/DEPARTAMENTOS DE POSIBLE AFECTACION\s*:/i);
-  if (!heading) throw new Error("SENAMHI map has no affected-departments heading");
-  const paragraphStart = normalized.indexOf("<p", heading.index);
-  const paragraphEnd = normalized.indexOf("</p>", paragraphStart);
-  if (paragraphStart < 0 || paragraphEnd < 0) {
-    throw new Error("SENAMHI map has no affected-departments list");
-  }
-  const paragraph = normalized.slice(paragraphStart, paragraphEnd);
-  return [...paragraph.matchAll(/<a\b[^>]*>/gi)]
-    .map((match) => attributesFromTag(match[0]).id?.toLowerCase())
-    .filter(Boolean);
-}
-
-export function parseSENAMHIBulletins(html) {
-  const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
-  if (!rows.length) throw new Error("SENAMHI bulletin table was not found");
-  return rows.flatMap((rowMatch) => {
-    const cells = [...rowMatch[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(
-      (match) => {
-        const anchor = match[1].match(/<a\b[^>]*>/i);
-        const href = anchor ? attributesFromTag(anchor[0]).href : null;
-        return { text: textFromHtml(match[1]), href };
-      },
-    );
-    const rowText = cells.map((cell) => cell.text).join(" | ");
-    if (!/\(vigente\)/i.test(rowText)) return [];
-    const number = rowText.match(/\b(\d+)\s*\(vigente\)/i)?.[1];
-    const severity = rowText.match(/\b(ROJO|NARANJA|AMARILLO)\b/i)?.[1];
-    const dates = rowText.match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [];
-    const link = cells.find((cell) =>
-      cell.href?.includes("aviso-meteorologico-vigente"),
-    )?.href;
-    if (!number || !severity || dates.length < 3 || !link) return [];
-    return [
-      {
-        number,
-        title: cells[0]?.text ?? "",
-        severity: severity.toUpperCase(),
-        start_date: dates.at(-2),
-        end_date: dates.at(-1),
-        url: new URL(link, "https://www.senamhi.gob.pe/").href,
-      },
-    ];
-  });
+  const url = new URL(SENAMHI_API_URL);
+  url.searchParams.set("departmentId", SENAMHI_DEPARTMENT_IDS[department]);
+  return url.toString();
 }
 
 function limaDate(date) {
@@ -124,45 +52,81 @@ function limaDate(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-async function fetchText(url) {
+async function fetchJson(url) {
   const response = await fetch(url, {
-    headers: { "User-Agent": "ClimaSur/1.0 (public weather dashboard)" },
+    headers: {
+      "User-Agent": "ClimaSur/1.0 (public weather dashboard)",
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`SENAMHI responded HTTP ${response.status}`);
-  return response.text();
+  return response.json();
+}
+
+function parseSENAMHIDate(value) {
+  const match = String(value).match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if (!match) throw new Error(`SENAMHI returned an invalid warning date: ${value}`);
+  const [, day, month, year] = match;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() !== Number(month) - 1 ||
+    date.getUTCDate() !== Number(day)
+  ) {
+    throw new Error(`SENAMHI returned an invalid warning date: ${value}`);
+  }
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+function normalizeWarning(warning) {
+  if (
+    !warning ||
+    warning.id === null ||
+    warning.id === undefined ||
+    !warning.number ||
+    !warning.title ||
+    !warning.level?.code
+  ) {
+    throw new Error("SENAMHI returned an incomplete weather warning.");
+  }
+  const severityByCode = {
+    1: "AMARILLO",
+    2: "AMARILLO",
+    3: "NARANJA",
+    4: "ROJO",
+  };
+  const severity = severityByCode[warning.level.code];
+  if (!severity) {
+    throw new Error(`SENAMHI returned an unsupported warning level: ${warning.level.code}`);
+  }
+  return {
+    number: String(warning.number),
+    title: warning.title,
+    severity,
+    start_date: parseSENAMHIDate(warning.startDate),
+    end_date: parseSENAMHIDate(warning.endDate),
+    url: `${SENAMHI_WARNING_URL}/${encodeURIComponent(warning.id)}`,
+    status: warning.status,
+    cancelled: warning.cancelled === true,
+  };
 }
 
 export async function fetchActiveAlerts(department = "arequipa", now = new Date()) {
   const sourceUrl = getSenamhiUrl(department);
-  const bulletins = parseSENAMHIBulletins(await fetchText(sourceUrl));
-  const today = limaDate(now);
-  const alerts = [];
-  const warnings = [];
-  for (const bulletin of bulletins) {
-    if (bulletin.start_date > today || bulletin.end_date < today) continue;
-    const mapUrl = new URL(SENAMHI_MAP_URL);
-    mapUrl.search = new URLSearchParams({
-      av: bulletin.number,
-      nl: "4",
-      mp: "3",
-      fc: bulletin.start_date.slice(0, 4),
-    }).toString();
-    try {
-      const departments = parseAffectedDepartments(await fetchText(mapUrl));
-      if (!departments.length) {
-        warnings.push(
-          `Aviso ${bulletin.number}: SENAMHI no publicó departamentos afectados en su mapa.`,
-        );
-      } else if (departments.includes(department)) {
-        alerts.push(bulletin);
-      }
-    } catch (error) {
-      console.error(`Could not verify coverage for SENAMHI bulletin ${bulletin.number}:`, error);
-      warnings.push(
-        `Aviso ${bulletin.number}: no fue posible verificar su cobertura departamental.`,
-      );
-    }
+  const response = await fetchJson(sourceUrl);
+  if (response?.status !== true || !Array.isArray(response.data)) {
+    throw new Error("SENAMHI returned an invalid weather-warning response.");
   }
+  const today = limaDate(now);
+  const alerts = response.data
+    .map(normalizeWarning)
+    .filter((bulletin) =>
+      bulletin.status?.toLocaleLowerCase("es") === "vigente" &&
+      !bulletin.cancelled &&
+      bulletin.start_date <= today &&
+      bulletin.end_date >= today
+    );
   alerts.sort(
     (left, right) =>
       left.end_date.localeCompare(right.end_date) ||
@@ -172,7 +136,7 @@ export async function fetchActiveAlerts(department = "arequipa", now = new Date(
     alerts,
     updated_at: now.toISOString(),
     source_url: sourceUrl,
-    verification: warnings.length ? "partial" : "complete",
-    warnings,
+    verification: "complete",
+    warnings: [],
   };
 }
