@@ -22,6 +22,15 @@ test("airport station endpoint returns normalized recent SPQU METAR observations
         cover: "CAVOK",
         rawOb: "METAR SPQU 210400Z 27004KT CAVOK 16/06 Q1028",
       },
+      {
+        icaoId: "SPQU",
+        reportTime: "2026-12-21T03:00:00Z",
+        temp: 15,
+        dewp: 5,
+        altim: 1027,
+        visib: 10,
+        rawOb: "METAR SPQU 210300Z 10SM 15/05 Q1027",
+      },
     ]);
   };
   try {
@@ -37,17 +46,30 @@ test("airport station endpoint returns normalized recent SPQU METAR observations
       longitude: -71.583,
       elevationMeters: 2527,
     });
-    assert.deepEqual(result.observations, [{
-      reportTime: "2026-12-21T04:00:00.000Z",
-      temperatureC: 16,
-      dewpointC: 6,
-      qnhHpa: 1028,
-      windDirectionDeg: 270,
-      windSpeedKt: 4,
-      visibility: "6+",
-      sky: "CAVOK",
-      raw: "METAR SPQU 210400Z 27004KT CAVOK 16/06 Q1028",
-    }]);
+    assert.deepEqual(result.observations, [
+      {
+        reportTime: "2026-12-21T04:00:00.000Z",
+        temperatureC: 16,
+        dewpointC: 6,
+        qnhHpa: 1028,
+        windDirectionDeg: 270,
+        windSpeedKt: 4,
+        visibility: "6+",
+        sky: "CAVOK",
+        raw: "METAR SPQU 210400Z 27004KT CAVOK 16/06 Q1028",
+      },
+      {
+        reportTime: "2026-12-21T03:00:00.000Z",
+        temperatureC: 15,
+        dewpointC: 5,
+        qnhHpa: 1027,
+        windDirectionDeg: null,
+        windSpeedKt: null,
+        visibility: "10",
+        sky: null,
+        raw: "METAR SPQU 210300Z 10SM 15/05 Q1027",
+      },
+    ]);
     assert.equal(Number.isNaN(Date.parse(result.updatedAt)), false);
     assert.equal(result.sourceUrl, "https://aviationweather.gov/data/api/");
   } finally {

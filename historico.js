@@ -503,13 +503,13 @@ function renderStationObservations(result) {
   const staleMessage = ageMinutes > 180
     ? " El informe más reciente tiene más de 3 horas; confirma su vigencia en la fuente."
     : "";
-  setText(elements["station-observation-status"], `Último informe observado: ${formatTimestamp(latest.reportTime)}.${staleMessage}`);
+  setText(elements["station-observation-status"], `Último informe observado: ${formatTimestamp(latest.reportTime)}${staleMessage}`);
   setText(elements["station-observation-updated"], `Consulta ${formatTimestamp(result.updatedAt)}`);
   setText(elements["station-temperature"], `${formatNumber(latest.temperatureC)} °C`);
   setText(elements["station-dewpoint"], `${formatNumber(latest.dewpointC)} °C`);
   setText(elements["station-pressure"], `${formatNumber(latest.qnhHpa, 0)} hPa`);
   setText(elements["station-wind"], formatWind(latest));
-  setText(elements["station-visibility"], latest.visibility ?? "--");
+  setText(elements["station-visibility"], latest.visibility === null ? "--" : `${latest.visibility} mi`);
   setText(elements["station-raw-report"], `Informe METAR: ${latest.raw}`);
   elements["station-observation-rows"].replaceChildren();
   [latest, ...recent].forEach((observation) => {

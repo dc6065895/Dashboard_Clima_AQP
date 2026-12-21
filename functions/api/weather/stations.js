@@ -35,7 +35,11 @@ function normalizeObservation(observation) {
     qnhHpa: finiteOrNull(observation.altim),
     windDirectionDeg: finiteOrNull(observation.wdir),
     windSpeedKt: finiteOrNull(observation.wspd),
-    visibility: typeof observation.visib === "string" ? observation.visib : null,
+    visibility: typeof observation.visib === "string"
+      ? observation.visib
+      : finiteOrNull(observation.visib) === null
+        ? null
+        : String(observation.visib),
     sky: typeof observation.cover === "string" ? observation.cover : null,
     raw: observation.rawOb,
   };

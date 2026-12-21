@@ -286,7 +286,13 @@ def get_airport_observations():
                 "qnhHpa": finite_number(report.get("altim")),
                 "windDirectionDeg": finite_number(report.get("wdir")),
                 "windSpeedKt": finite_number(report.get("wspd")),
-                "visibility": report.get("visib") if isinstance(report.get("visib"), str) else None,
+                "visibility": (
+                    report["visib"]
+                    if isinstance(report.get("visib"), str)
+                    else str(finite_number(report["visib"]))
+                    if finite_number(report.get("visib")) is not None
+                    else None
+                ),
                 "sky": report.get("cover") if isinstance(report.get("cover"), str) else None,
                 "raw": report["rawOb"],
             }
