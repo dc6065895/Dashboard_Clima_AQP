@@ -10,10 +10,12 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+from metar_archive import get_daily_archive, start_hourly_archiver
 import json
 import math
 import os
 import re
+import sqlite3
 
 
 ROOT = Path(__file__).resolve().parent
@@ -366,6 +368,24 @@ class ClimaSurHandler(SimpleHTTPRequestHandler):
                 return
             self.send_json(data, cache_control="public, max-age=300")
             return
+        if parsed_url.path == "/api/weather/archive":
+            day = parse_qs(parsed_url.query).get("date", [""])[0]
+            if not day:
+                day = datetime.now(ZoneInfo("America/Lima")).date().isoformat()
+            try:
+                data = get_daily_archive(day)
+            except ValueError as error:
+                self.send_json({"error": str(error)}, status=400)
+                return
+            except (OSError, sqlite3.Error) as error:
+                self.log_error("METAR archive query failed: %s", error)
+                self.send_json(
+                    {"error": "No fue posible consultar el archivo local de observaciones METAR."},
+                    status=503,
+                )
+                return
+            self.send_json(data)
+            return
         if parsed_url.path != "/api/senamhi/alerts":
             return super().do_GET()
 
@@ -409,6 +429,7 @@ class ClimaSurHandler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     server = ThreadingHTTPServer(("127.0.0.1", port), ClimaSurHandler)
+    start_hourly_archiver()
     print(f"Clima Sur disponible en http://localhost:{port}")
     try:
         server.serve_forever()

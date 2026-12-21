@@ -15,8 +15,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="historico.css?v=4" />
-    <script src="historico.js?v=4" defer></script>
+    <link rel="stylesheet" href="historico.css?v=5" />
+    <script src="historico.js?v=5" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -59,19 +59,12 @@
             <p>Seguimiento de condiciones meteorológicas y fenómenos anómalos.</p>
           </div>
           <div class="heading-controls">
-            <label for="location-select">LOCALIDAD</label>
-            <select id="location-select">
-              <option value="cerro-colorado">Cerro Colorado</option>
-              <option value="yanahuara">Yanahuara</option>
-              <option value="cayma">Cayma</option>
-              <option value="periferia">Arequipa periferia</option>
-            </select>
             <button class="button button-quiet" id="refresh-button" type="button">↻ <span>Actualizar</span></button>
           </div>
         </section>
 
         <div class="notice notice-info" id="data-notice" role="status" aria-live="polite">
-          Consultando estimaciones meteorológicas para la localidad seleccionada…
+          Consultando las observaciones archivadas de estaciones METAR…
         </div>
 
         <div class="tabs" role="tablist" aria-label="Secciones del panel">
@@ -87,50 +80,77 @@
         </div>
 
         <section class="tab-panel" id="panel-current" role="tabpanel" aria-labelledby="tab-current" data-panel="current">
-          <div class="section-heading">
-            <div><span class="eyebrow">MODELO PARA LA LOCALIDAD</span><h2>Condiciones <span>de hoy</span></h2></div>
-            <div class="reading-meta"><span class="model-pill">ESTIMACIÓN DE MODELO</span><span id="last-updated">Actualizando…</span></div>
-          </div>
+          <section class="source-section open-meteo-section" aria-labelledby="open-meteo-heading">
+            <div class="section-heading">
+              <div><span class="eyebrow">DATOS DE MODELO · REFERENCIA AEROPUERTO SPQU</span><h2 id="open-meteo-heading">Open-Meteo <span>estimaciones</span></h2></div>
+              <div class="reading-meta"><span class="source-badge model-badge">MODELO, NO ESTACIÓN</span><span id="open-meteo-updated">Consultando…</span></div>
+            </div>
+            <p class="source-description" id="open-meteo-status">Los valores se estiman mediante modelos meteorológicos y no son lecturas de una estación.</p>
+            <div class="metric-grid source-metric-grid">
+              <article class="metric-card temperature-card">
+                <div class="metric-top"><span>TEMPERATURA</span><span class="metric-icon">°C</span></div>
+                <div class="metric-current"><strong id="open-meteo-temperature">--</strong><span>°C</span></div>
+                <div class="metric-range"><span>Mín. prevista hoy</span><strong id="open-meteo-temperature-min">-- °C</strong><span>Máx. prevista hoy</span><strong id="open-meteo-temperature-max">-- °C</strong></div>
+              </article>
+              <article class="metric-card humidity-card">
+                <div class="metric-top"><span>HUMEDAD RELATIVA</span><span class="metric-icon">%</span></div>
+                <div class="metric-current"><strong id="open-meteo-humidity">--</strong><span>%</span></div>
+                <div class="metric-foot"><span>Estimación actual del modelo</span></div>
+              </article>
+              <article class="metric-card rain-card">
+                <div class="metric-top"><span>PRECIPITACIÓN</span><span class="metric-icon">mm</span></div>
+                <div class="metric-current"><strong id="open-meteo-rain">--</strong><span>mm</span></div>
+                <div class="metric-foot"><span>Acumulado diario estimado</span></div>
+              </article>
+              <article class="metric-card pressure-card">
+                <div class="metric-top"><span>PRESIÓN DE SUPERFICIE</span><span class="metric-icon">hPa</span></div>
+                <div class="metric-current"><strong id="open-meteo-surface-pressure">--</strong><span>hPa</span></div>
+                <div class="metric-foot"><span>Estimación a la elevación del terreno</span></div>
+              </article>
+              <article class="metric-card pressure-card">
+                <div class="metric-top"><span>PRESIÓN A NIVEL DEL MAR</span><span class="metric-icon">hPa</span></div>
+                <div class="metric-current"><strong id="open-meteo-msl-pressure">--</strong><span>hPa</span></div>
+                <div class="metric-foot"><span>Presión reducida al nivel del mar</span></div>
+              </article>
+            </div>
+          </section>
 
-          <div class="current-filter-strip">
-            <label for="extreme-filter">MOSTRAR EXTREMO</label>
-            <select id="extreme-filter">
-              <option value="all">Máximo y mínimo</option>
-              <option value="max">Solo máximos</option>
-              <option value="min">Solo mínimos</option>
-            </select>
-            <span>La localidad y eventos se filtran en esta pestaña.</span>
-          </div>
+          <section class="source-section senamhi-section" aria-labelledby="senamhi-heading">
+            <div class="section-heading">
+              <div><span class="eyebrow">OBSERVACIÓN DE LA ESTACIÓN MÁS CERCANA</span><h2 id="senamhi-heading">SENAMHI <span>observaciones</span></h2></div>
+              <div class="reading-meta"><span class="source-badge observed-badge">LECTURA DE ESTACIÓN</span><span id="last-updated">Consultando…</span></div>
+            </div>
+            <p class="source-description" id="senamhi-current-status">La consulta corresponde a una estación observacional cercana; no es un promedio regional.</p>
+            <div class="metric-grid source-metric-grid">
+              <article class="metric-card temperature-card">
+                <div class="metric-top"><span>TEMPERATURA</span><span class="metric-icon">°C</span></div>
+                <div class="metric-current"><strong id="current-temperature">--</strong><span>°C</span></div>
+                <div class="metric-range"><span>Mín. observada hoy</span><strong id="temperature-min">-- °C</strong><span>Máx. observada hoy</span><strong id="temperature-max">-- °C</strong></div>
+              </article>
+              <article class="metric-card humidity-card">
+                <div class="metric-top"><span>HUMEDAD RELATIVA</span><span class="metric-icon">%</span></div>
+                <div class="metric-current"><strong id="current-humidity">--</strong><span>%</span></div>
+                <div class="metric-foot"><span>Lectura reportada por SENAMHI</span></div>
+              </article>
+              <article class="metric-card rain-card">
+                <div class="metric-top"><span>PRECIPITACIÓN HORARIA</span><span class="metric-icon">mm/h</span></div>
+                <div class="metric-current"><strong id="rain-total">--</strong><span>mm/h</span></div>
+                <div class="metric-foot"><span>No representa el acumulado diario</span></div>
+              </article>
+              <article class="metric-card pressure-card">
+                <div class="metric-top"><span>PRESIÓN ATMOSFÉRICA</span><span class="metric-icon">hPa</span></div>
+                <div class="metric-current"><strong>—</strong></div>
+                <div class="metric-foot"><span>Esta consulta SENAMHI no la reporta</span></div>
+              </article>
+            </div>
+          </section>
 
-          <div class="metric-grid">
-            <article class="metric-card temperature-card">
-              <div class="metric-top"><span>TEMPERATURA</span><span class="metric-icon">°</span></div>
-              <div class="metric-current"><strong id="current-temperature">--</strong><span>°C</span></div>
-              <div class="metric-range"><span data-extreme="min"><i class="range-low"></i>Mínima estimada</span><strong id="temperature-min" data-extreme="min">-- °C</strong><span data-extreme="max"><i class="range-high"></i>Máxima estimada</span><strong id="temperature-max" data-extreme="max">-- °C</strong></div>
-            </article>
-            <article class="metric-card humidity-card">
-              <div class="metric-top"><span>HUMEDAD RELATIVA</span><span class="metric-icon">%</span></div>
-              <div class="metric-current"><strong id="current-humidity">--</strong><span>%</span></div>
-              <div class="metric-range"><span data-extreme="min"><i class="range-low"></i>Mínima estimada</span><strong id="humidity-min" data-extreme="min">-- %</strong><span data-extreme="max"><i class="range-high"></i>Máxima estimada</span><strong id="humidity-max" data-extreme="max">-- %</strong></div>
-            </article>
-            <article class="metric-card rain-card">
-              <div class="metric-top"><span>LLUVIA ACUMULADA HOY</span><span class="metric-icon">mm</span></div>
-              <div class="metric-current"><strong id="rain-total">--</strong><span>mm</span></div>
-              <div class="metric-foot"><span>Precipitación diaria estimada</span><strong id="rain-chance">--% prob.</strong></div>
-            </article>
-            <article class="metric-card pressure-card">
-              <div class="metric-top"><span>PRESIÓN ATMOSFÉRICA</span><span class="metric-icon">hPa</span></div>
-              <div class="metric-current"><strong id="current-pressure">--</strong><span>hPa</span></div>
-              <div class="metric-range"><span data-extreme="min"><i class="range-low"></i>Mínima estimada</span><strong id="pressure-min" data-extreme="min">-- hPa</strong><span data-extreme="max"><i class="range-high"></i>Máxima estimada</span><strong id="pressure-max" data-extreme="max">-- hPa</strong></div>
-            </article>
-          </div>
-
-          <section class="panel station-panel" aria-labelledby="station-heading">
+          <section class="panel station-panel source-section noaa-section" aria-labelledby="station-heading">
             <div class="panel-heading">
-              <div><span class="eyebrow">OBSERVACIÓN EN ESTACIÓN FIJA · METAR</span><h2 id="station-heading">Aeropuerto Rodríguez Ballón <span>SPQU</span></h2></div>
+              <div><span class="eyebrow">OBSERVACIÓN AERONÁUTICA · FUENTE INDEPENDIENTE</span><h2 id="station-heading">NOAA METAR · Aeropuerto Rodríguez Ballón <span>SPQU</span></h2></div>
               <div class="station-actions"><span id="station-observation-updated">Consultando estación…</span><button class="button button-quiet" id="refresh-station" type="button">Actualizar</button></div>
             </div>
-            <p class="station-disclaimer" id="station-observation-status">Lecturas observadas del aeropuerto; no representan toda Arequipa. Se muestran informes recientes y aún no se archivan automáticamente en D1.</p>
+            <p class="station-disclaimer" id="station-observation-status">Lecturas observadas del aeropuerto; no representan toda Arequipa. El archivo horario local conserva los informes recibidos.</p>
             <div class="station-metrics" aria-live="polite">
               <div><span>Temperatura</span><strong id="station-temperature">-- °C</strong></div>
               <div><span>Punto de rocío</span><strong id="station-dewpoint">-- °C</strong></div>
@@ -145,13 +165,12 @@
               </table>
             </div>
             <p class="station-raw-report" id="station-raw-report">Informe METAR: --</p>
-            <p class="station-archive-note">Se muestran hasta 12 reportes recientes; todavía no se archivan automáticamente en el historial D1.</p>
+            <p class="station-archive-note">Se muestran hasta 12 reportes recientes. El archivo horario local está disponible en la pestaña Registro histórico.</p>
             <p class="station-source">Fuente: <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> · La humedad relativa y la lluvia no se reportan como lecturas directas en este METAR.</p>
           </section>
 
           <div class="current-actions">
-            <p>Los máximos y mínimos son el rango previsto para hoy; no son extremos observados por una estación oficial.</p>
-            <button class="button button-primary" id="save-reading" type="button">＋ Guardar estimación</button>
+            <p>Los extremos se calculan solo con capturas reales archivadas desde la medianoche de Perú; corresponden a estaciones disponibles, no a todo el territorio.</p>
           </div>
 
           <div class="content-grid">
@@ -197,8 +216,7 @@
 
         <section class="tab-panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" data-panel="history" hidden>
           <div class="section-heading">
-            <div><span class="eyebrow">DATOS CAPTURADOS EN ESTE NAVEGADOR</span><h2>Registro <span>histórico</span></h2></div>
-            <button class="button button-quiet" id="save-reading-history" type="button">＋ Guardar estimación actual</button>
+            <div><span class="eyebrow">REGISTROS LEGADOS DEL MODELO</span><h2>Registro <span>histórico</span></h2></div>
           </div>
           <section class="panel filter-panel">
             <div class="filter-grid">
@@ -211,12 +229,38 @@
             </div>
           </section>
           <section class="panel table-panel">
-            <div class="panel-heading"><div><span class="eyebrow">ESTIMACIONES DIARIAS GUARDADAS · OPEN-METEO</span><h2>Resumen <span>histórico</span></h2></div><span class="result-count" id="reading-count">0 resúmenes</span></div>
+            <div class="panel-heading"><div><span class="eyebrow">DATOS LEGADOS · ESTIMACIONES OPEN-METEO GUARDADAS ANTES DE LA CAPTURA METAR</span><h2>Resumen <span>histórico</span></h2></div><span class="result-count" id="reading-count">0 resúmenes</span></div>
             <p class="history-status" id="history-status" role="status" aria-live="polite">Consultando la base de datos del historial…</p>
             <div class="table-scroll">
               <table>
                 <thead><tr><th>Fecha / hora</th><th>Localidad</th><th>Temp. máx. / mín.</th><th>Humedad máx. / mín.</th><th>Presión máx. / mín.</th><th>Lluvia</th></tr></thead>
-                <tbody id="reading-rows"><tr><td class="table-empty" colspan="6">Todavía no hay resúmenes guardados. Guarda una estimación desde el estado actual.</td></tr></tbody>
+                <tbody id="reading-rows"><tr><td class="table-empty" colspan="6">No hay resúmenes legados. Las nuevas observaciones se archivan automáticamente en el archivo METAR.</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="panel table-panel metar-archive-panel">
+            <div class="panel-heading">
+              <div><span class="eyebrow">OBSERVACIONES REALES · NOAA AVIATION WEATHER CENTER</span><h2>Archivo METAR <span>por estación</span></h2></div>
+              <label class="archive-date-label" for="archive-date">FECHA (PERÚ)<input type="date" id="archive-date" /></label>
+            </div>
+            <p class="history-status" id="archive-status" role="status" aria-live="polite">Cargando el archivo local de observaciones…</p>
+            <p class="archive-disclaimer">La captura se ejecuta automáticamente cada hora mientras el servidor local está encendido. Para SENAMHI se consulta una coordenada representativa por departamento; el <a href="https://observatorio.senamhi.gob.pe/investigadores/datos" target="_blank" rel="noopener noreferrer">portal de datos</a> devuelve la estación más cercana y la distancia. Esto no es un promedio de toda la red. Sus datos pueden ser diferidos y el propio portal advierte que no tienen control de calidad. La precipitación se registra en mm/h, no como acumulado diario.</p>
+            <div class="table-scroll archive-observations-scroll">
+              <table>
+                <thead><tr><th>Consulta local</th><th>Departamento consultado</th><th>Estación devuelta</th><th>Distancia</th><th>Hora observada</th><th>Temp. actual</th><th>Mín. del día</th><th>Máx. del día</th><th>Humedad</th><th>Precipitación</th></tr></thead>
+                <tbody id="senamhi-observation-rows"><tr><td class="table-empty" colspan="10">Esperando las observaciones archivadas…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Departamento METAR</th><th>Estaciones</th><th>Temp. prom.</th><th>Temp. mín.</th><th>Temp. máx.</th><th>QNH prom.</th><th>QNH mín.</th><th>QNH máx.</th></tr></thead>
+                <tbody id="archive-department-rows"><tr><td class="table-empty" colspan="8">Consultando cobertura regional…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="table-scroll archive-observations-scroll">
+              <table>
+                <thead><tr><th>Captura local</th><th>Estación</th><th>Departamento</th><th>Temp.</th><th>Punto de rocío</th><th>QNH</th><th>Informe METAR</th></tr></thead>
+                <tbody id="archive-observation-rows"><tr><td class="table-empty" colspan="7">Esperando las observaciones archivadas…</td></tr></tbody>
               </table>
             </div>
           </section>
@@ -266,7 +310,7 @@
             </aside>
           </div>
         </section>
-        <footer class="page-footer"><span>Clima Sur · módulo local de extremos y eventos</span><span>Fuentes de estimación: Open-Meteo · Avisos activos: SENAMHI</span></footer>
+        <footer class="page-footer"><span>Metquake · archivo local de observaciones y eventos</span><span>Lecturas METAR: NOAA Aviation Weather Center · Avisos: SENAMHI</span></footer>
       </main>
     </div>
   </body>

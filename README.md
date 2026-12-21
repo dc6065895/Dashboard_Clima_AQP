@@ -12,7 +12,11 @@ python3 server.py
 
 Abre `http://localhost:8000` en el navegador. El servidor integrado publica los archivos y sirve las API de avisos SENAMHI y del bucle infrarrojo GOES-19. Se necesita conexión a internet para consultar sus fuentes públicas.
 
-El panel **Histórico y riesgos** está disponible en `http://localhost:8000/historico.html` y también desde la navegación de Clima Sur. Consulta estimaciones actuales y el pronóstico de Open-Meteo, muestra observaciones METAR del aeropuerto Rodríguez Ballón (SPQU), guarda resúmenes de modelo y eventos en el almacenamiento local del navegador, y permite filtrar y preparar avisos para compartir. El historial de resúmenes de Open-Meteo no representa mediciones de estaciones oficiales ni se sincroniza entre dispositivos. La vista previa de Telegram y X abre sus páginas de compartir, pero no envía notificaciones automáticas.
+El panel **Histórico y riesgos** está disponible en `http://localhost:8000/historico.html` y también desde la navegación de Clima Sur. El estado actual y el nuevo archivo nacional usan observaciones METAR archivadas, no pronósticos de Open-Meteo; las lecturas heredadas de ese modelo se conservan identificadas como estimaciones anteriores. La bitácora guarda eventos localmente y permite preparar avisos para compartir. La vista previa de Telegram y X abre sus páginas de compartir, pero no envía notificaciones automáticas.
+
+Al ejecutar `python3 server.py`, un recolector local consulta cada hora tanto NOAA METAR como el servicio JSON usado por el [portal de datos hidrometeorológicos de SENAMHI](https://observatorio.senamhi.gob.pe/investigadores/datos). Para SENAMHI realiza una consulta por departamento (25 en lotes de hasta 5 en paralelo) al endpoint de tiempo actual; el servicio devuelve la estación observacional más cercana a una coordenada representativa y su distancia. Este endpoint forma parte de la implementación del portal y no se presenta como API pública documentada; podría cambiar si SENAMHI actualiza el sitio. Se archivan cada respuesta, estación, distancia, hora de observación y temperatura, extremos del día, humedad, precipitación horaria y viento disponibles. La presión QNH continúa viniendo de METAR donde exista. Son lecturas observadas, no estimaciones; el portal advierte que los datos no tienen control de calidad y pueden estar diferidos. Esta captura por localidad representativa no equivale a un promedio de todas las estaciones del departamento.
+
+La primera captura se intenta al iniciar el servidor; si alguna consulta falla, se guarda el fallo de esa región sin descartar las otras respuestas y se reintenta en el siguiente ciclo. El archivo SQLite en `data/metquake_history.sqlite3` es local, no se comparte con Pages ni con otros dispositivos, y solo crece mientras el servidor esté encendido. Los resultados ausentes no se completan con estimaciones.
 
 ## Publicar en Cloudflare y enviar avisos por WhatsApp
 
@@ -109,7 +113,7 @@ Las fuentes son servicios públicos de terceros sujetos a disponibilidad, cobert
 
 ## Sitio independiente de historial: `metquake.pages.dev`
 
-El panel histórico se publica como un proyecto Pages separado del proyecto `clima-sur`. El sitio consulta Open-Meteo y expone eventos y lecturas guardados en D1; la lectura es pública y las escrituras requieren una sesión autorizada de Cloudflare Access. En desarrollo local, el historial se guarda únicamente en el navegador.
+El panel histórico está configurado como un proyecto Pages separado del proyecto `clima-sur`, pero el recolector horario descrito arriba es solo local y no se ha publicado. En el servicio local, las observaciones METAR se guardan en SQLite; Pages/D1 todavía no ejecuta la captura programada ni recibe este archivo. No despliegues cambios de esta implementación local hasta preparar el recolector de producción y su almacenamiento compartido.
 
 ### Preparar Cloudflare
 

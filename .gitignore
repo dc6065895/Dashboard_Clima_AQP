@@ -5,3 +5,4 @@ node_modules/
 .wrangler/
 __pycache__/
 *.py[cod]
+data/*.sqlite3*

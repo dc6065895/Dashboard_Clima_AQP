@@ -1,18 +1,15 @@
 "use strict";
 
+const AREQUIPA_REFERENCE = {
+  name: "Aeropuerto Rodríguez Ballón (SPQU)",
+  latitude: -16.341,
+  longitude: -71.583,
+};
 const LOCATIONS = {
-  "cerro-colorado": {
-    name: "Cerro Colorado",
-    latitude: -16.379898,
-    longitude: -71.557855,
-  },
-  yanahuara: { name: "Yanahuara", latitude: -16.389, longitude: -71.537 },
-  cayma: { name: "Cayma", latitude: -16.35, longitude: -71.548 },
-  periferia: {
-    name: "Arequipa periferia",
-    latitude: -16.48,
-    longitude: -71.52,
-  },
+  "cerro-colorado": { name: "Cerro Colorado" },
+  yanahuara: { name: "Yanahuara" },
+  cayma: { name: "Cayma" },
+  periferia: { name: "Arequipa periferia" },
 };
 
 const STORAGE_KEYS = {
@@ -39,24 +36,24 @@ const LOCAL_STORAGE_MODE = ["localhost", "127.0.0.1"].includes(location.hostname
 const elements = Object.fromEntries(
   [
     "local-clock",
-    "location-select",
     "refresh-button",
     "data-notice",
     "last-updated",
-    "extreme-filter",
+    "senamhi-current-status",
     "current-temperature",
     "temperature-min",
     "temperature-max",
     "current-humidity",
-    "humidity-min",
-    "humidity-max",
     "rain-total",
-    "rain-chance",
-    "current-pressure",
-    "pressure-min",
-    "pressure-max",
-    "save-reading",
-    "save-reading-history",
+    "open-meteo-updated",
+    "open-meteo-status",
+    "open-meteo-temperature",
+    "open-meteo-temperature-min",
+    "open-meteo-temperature-max",
+    "open-meteo-humidity",
+    "open-meteo-rain",
+    "open-meteo-surface-pressure",
+    "open-meteo-msl-pressure",
     "current-event-filter",
     "active-alerts",
     "official-status",
@@ -81,6 +78,11 @@ const elements = Object.fromEntries(
     "reset-history-filters",
     "reading-count",
     "reading-rows",
+    "archive-date",
+    "archive-status",
+    "archive-department-rows",
+    "archive-observation-rows",
+    "senamhi-observation-rows",
     "event-form",
     "event-type",
     "event-location",
@@ -109,11 +111,12 @@ let readings = LOCAL_STORAGE_MODE ? loadStoredArray(STORAGE_KEYS.readings) : [];
 let events = LOCAL_STORAGE_MODE ? loadStoredArray(STORAGE_KEYS.events) : [];
 let activeEvents = LOCAL_STORAGE_MODE ? events.filter((event) => event.status === "active") : [];
 let currentWeather = null;
+let openMeteoWeather = null;
 let latestStationObservation = null;
 let officialAlerts = [];
-let currentLocationId = elements["location-select"].value;
 let messageCustomized = false;
 let weatherRequestId = 0;
+let openMeteoRequestId = 0;
 let historyRequestId = 0;
 let historyRefreshTimer;
 
@@ -196,6 +199,9 @@ function setText(element, value) {
 }
 
 function numberOrNull(value) {
+  if (value === null || value === undefined || (typeof value === "string" && value.trim() === "")) {
+    return null;
+  }
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -239,106 +245,87 @@ function setMetricValue(elementId, value, digits = 1) {
   setText(elements[elementId], formatNumber(value, digits));
 }
 
-function getDailyRange(data, field, minimumField, maximumField) {
-  const min = numberOrNull(data.daily[minimumField]?.[0]);
-  const max = numberOrNull(data.daily[maximumField]?.[0]);
-  if (min !== null && max !== null) return { min, max };
-  const values = data.hourly[field]
-    .map(numberOrNull)
-    .filter((value) => value !== null);
-  return values.length
-    ? { min: Math.min(...values), max: Math.max(...values) }
-    : { min: null, max: null };
-}
-
-function getHourlyRange(data, field) {
-  const values = data.hourly.time
-    .map((time, index) =>
-      time.startsWith(data.daily.time[0])
-        ? numberOrNull(data.hourly[field][index])
-        : null,
-    )
-    .filter((value) => value !== null);
-  return values.length
-    ? { min: Math.min(...values), max: Math.max(...values) }
-    : { min: null, max: null };
-}
-
-function parseWeatherResponse(data) {
-  const current = data.current;
-  const daily = data.daily;
-  if (!current || !daily || !Array.isArray(data.hourly?.time) || !daily.time?.[0]) {
-    throw new TypeError("La respuesta de Open-Meteo no contiene las variables requeridas.");
-  }
-  const requiredCurrent = [
-    current.temperature_2m,
-    current.relative_humidity_2m,
-    current.pressure_msl,
-  ];
-  if (requiredCurrent.some((value) => numberOrNull(value) === null)) {
-    throw new TypeError("La respuesta meteorológica no contiene una lectura actual completa.");
-  }
-  const temp = getDailyRange(data, "temperature_2m", "temperature_2m_min", "temperature_2m_max");
-  const pressure = getHourlyRange(data, "pressure_msl");
-  return {
-    date: daily.time[0],
-    current: {
-      temperature: Number(current.temperature_2m),
-      humidity: Number(current.relative_humidity_2m),
-      pressure: Number(current.pressure_msl),
-      rain: numberOrNull(current.precipitation) ?? 0,
-    },
-    temperature: temp,
-    humidity: getHourlyRange(data, "relative_humidity_2m"),
-    pressure,
-    rain: numberOrNull(daily.precipitation_sum?.[0]),
-    rainChance: numberOrNull(daily.precipitation_probability_max?.[0]),
-  };
-}
-
 async function loadWeather() {
   const requestId = ++weatherRequestId;
-  const locationId = currentLocationId;
-  const location = LOCATIONS[locationId];
-  const query = new URLSearchParams({
-    latitude: String(location.latitude),
-    longitude: String(location.longitude),
-    current: "temperature_2m,relative_humidity_2m,precipitation,pressure_msl",
-    hourly: "temperature_2m,relative_humidity_2m,pressure_msl",
-    daily: "temperature_2m_min,temperature_2m_max,precipitation_sum,precipitation_probability_max",
-    forecast_days: "1",
-    timezone: "America/Lima",
-  });
   elements["refresh-button"].disabled = true;
   elements["refresh-button"].classList.add("is-loading");
-  showNotice(`Consultando estimaciones meteorológicas para ${location.name}…`);
+  setText(elements["senamhi-current-status"], "Consultando la estación SENAMHI más cercana a Arequipa…");
   try {
-    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, {
+    if (!LOCAL_STORAGE_MODE) {
+      throw new Error("el archivo de observaciones aún está disponible solo en el servicio local");
+    }
+    const date = dateInputValue(new Date());
+    const response = await fetch(`/api/weather/archive?date=${encodeURIComponent(date)}`, {
       cache: "no-store",
     });
-    if (!response.ok) throw new Error(`Open-Meteo respondió HTTP ${response.status}`);
-    const result = parseWeatherResponse(await response.json());
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `El servicio respondió HTTP ${response.status}.`);
+    if (
+      !Array.isArray(result.departments) ||
+      !Array.isArray(result.snapshots) ||
+      !Array.isArray(result.senamhiSnapshots)
+    ) {
+      throw new TypeError("El archivo local devolvió datos meteorológicos no válidos.");
+    }
     if (requestId !== weatherRequestId) return;
-    currentWeather = { ...result, locationId };
-    renderWeather();
-    const updatedAt = new Date().toLocaleTimeString("es-PE", {
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone: "America/Lima",
-    });
-    setText(elements["last-updated"], `Actualizado ${updatedAt}`);
-    showNotice(
-      `Estimaciones de modelo para ${location.name}. Los extremos son pronósticos diarios, no mediciones de una estación oficial.`,
+    const arequipa = result.departments.find((department) => department.id === "arequipa");
+    const latestByStation = new Map();
+    result.snapshots
+      .filter((snapshot) => snapshot.departmentId === "arequipa")
+      .forEach((snapshot) => {
+        if (!latestByStation.has(snapshot.stationId)) {
+          latestByStation.set(snapshot.stationId, snapshot);
+        }
+      });
+    const latestReadings = [...latestByStation.values()];
+    const latestSenamhi = result.senamhiSnapshots.find(
+      (snapshot) => snapshot.departmentId === "arequipa" && snapshot.available,
     );
+    currentWeather = latestSenamhi
+      ? {
+          temperature: {
+            current: latestSenamhi.temperatureC,
+            min: latestSenamhi.temperatureMinC,
+            max: latestSenamhi.temperatureMaxC,
+          },
+          humidity: latestSenamhi.humidityPct,
+          precipitation: latestSenamhi.precipitationMmH,
+          pressure: {
+            current: latestReadings[0]?.pressureHpa ?? null,
+            min: arequipa?.pressure.minimum ?? null,
+            max: arequipa?.pressure.maximum ?? null,
+          },
+          capturedAt: latestSenamhi.snapshotAt,
+          stationName: latestSenamhi.stationName,
+          stationDistanceKm: latestSenamhi.stationDistanceKm,
+          observationDate: latestSenamhi.observationDate,
+          observationTime: latestSenamhi.observationTime,
+        }
+      : null;
+    renderWeather();
+    setText(
+      elements["last-updated"],
+      currentWeather?.capturedAt ? `Captura ${formatTimestamp(currentWeather.capturedAt)}` : "Sin lectura hoy",
+    );
+    const distantStation = currentWeather?.stationDistanceKm > 50;
+    setText(elements["senamhi-current-status"], currentWeather
+      ? `Estación ${currentWeather.stationName || "sin nombre"}${currentWeather.stationDistanceKm === null ? "" : ` · ${formatNumber(currentWeather.stationDistanceKm, 1)} km del punto de referencia`} · observación ${currentWeather.observationDate || ""} ${currentWeather.observationTime || ""}.${distantStation ? " La estación está lejos y puede no representar la localidad." : ""}`
+      : "Sin lectura SENAMHI archivada hoy para Arequipa.");
+    elements["senamhi-current-status"].classList.toggle("error", !currentWeather);
+    showNotice("Cada conjunto identifica su fuente y diferencia estimaciones de modelo de observaciones de estación.");
     generateReport();
   } catch (error) {
     if (requestId !== weatherRequestId) return;
+    currentWeather = null;
+    renderWeather();
+    setText(elements["senamhi-current-status"], `No se pudieron consultar las observaciones archivadas: ${error.message}`);
+    elements["senamhi-current-status"].classList.add("error");
     showNotice(
-      `No se pudieron consultar las estimaciones meteorológicas: ${error.message}. Comprueba la conexión e intenta actualizar.`,
+      "No se pudo consultar la fuente SENAMHI. Revisa el estado del servicio local.",
       true,
     );
     setText(elements["last-updated"], "Datos no disponibles");
-    console.error("Unable to load Open-Meteo current conditions", error);
+    console.error("Unable to load archived METAR conditions", error);
     generateReport();
   } finally {
     if (requestId === weatherRequestId) {
@@ -349,28 +336,92 @@ async function loadWeather() {
 }
 
 function renderWeather() {
-  if (!currentWeather) return;
-  setMetricValue("current-temperature", currentWeather.current.temperature);
-  setRangeValue("temperature-min", currentWeather.temperature.min, "°C");
-  setRangeValue("temperature-max", currentWeather.temperature.max, "°C");
-  setMetricValue("current-humidity", currentWeather.current.humidity, 0);
-  setRangeValue("humidity-min", currentWeather.humidity.min, "%");
-  setRangeValue("humidity-max", currentWeather.humidity.max, "%");
-  setMetricValue("rain-total", currentWeather.rain);
-  setText(
-    elements["rain-chance"],
-    currentWeather.rainChance === null ? "— prob." : `${Math.round(currentWeather.rainChance)}% prob.`,
-  );
-  setMetricValue("current-pressure", currentWeather.current.pressure, 0);
-  setRangeValue("pressure-min", currentWeather.pressure.min, "hPa");
-  setRangeValue("pressure-max", currentWeather.pressure.max, "hPa");
+  setMetricValue("current-temperature", currentWeather?.temperature.current);
+  setRangeValue("temperature-min", currentWeather?.temperature.min ?? null, "°C");
+  setRangeValue("temperature-max", currentWeather?.temperature.max ?? null, "°C");
+  setMetricValue("current-humidity", currentWeather?.humidity, 0);
+  setMetricValue("rain-total", currentWeather?.precipitation);
 }
 
-function applyExtremeFilter() {
-  const filter = elements["extreme-filter"].value;
-  document.querySelectorAll("[data-extreme]").forEach((value) => {
-    value.hidden = filter !== "all" && value.dataset.extreme !== filter;
+function parseOpenMeteoResponse(data) {
+  const current = data?.current;
+  const daily = data?.daily;
+  if (!current || !daily || !Array.isArray(daily.time) || !daily.time[0]) {
+    throw new TypeError("La respuesta de Open-Meteo no contiene las variables requeridas.");
+  }
+  const numericFields = [
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "surface_pressure",
+    "pressure_msl",
+  ];
+  if (numericFields.some((field) => numberOrNull(current[field]) === null)) {
+    throw new TypeError("Open-Meteo no devolvió todas las variables actuales.");
+  }
+  return {
+    timestamp: current.time,
+    temperature: Number(current.temperature_2m),
+    humidity: Number(current.relative_humidity_2m),
+    precipitation: Number(current.precipitation),
+    surfacePressure: Number(current.surface_pressure),
+    mslPressure: Number(current.pressure_msl),
+    temperatureMin: numberOrNull(daily.temperature_2m_min?.[0]),
+    temperatureMax: numberOrNull(daily.temperature_2m_max?.[0]),
+    dailyPrecipitation: numberOrNull(daily.precipitation_sum?.[0]),
+  };
+}
+
+async function loadOpenMeteo() {
+  const requestId = ++openMeteoRequestId;
+  const query = new URLSearchParams({
+    latitude: String(AREQUIPA_REFERENCE.latitude),
+    longitude: String(AREQUIPA_REFERENCE.longitude),
+    current: "temperature_2m,relative_humidity_2m,precipitation,surface_pressure,pressure_msl",
+    daily: "temperature_2m_min,temperature_2m_max,precipitation_sum",
+    forecast_days: "1",
+    timezone: "America/Lima",
   });
+  setText(elements["open-meteo-status"], "Consultando el modelo para la referencia del aeropuerto SPQU…");
+  try {
+    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error(`Open-Meteo respondió HTTP ${response.status}`);
+    const result = parseOpenMeteoResponse(await response.json());
+    if (requestId !== openMeteoRequestId) return;
+    openMeteoWeather = result;
+    setMetricValue("open-meteo-temperature", result.temperature);
+    setRangeValue("open-meteo-temperature-min", result.temperatureMin, "°C");
+    setRangeValue("open-meteo-temperature-max", result.temperatureMax, "°C");
+    setMetricValue("open-meteo-humidity", result.humidity, 0);
+    setMetricValue("open-meteo-rain", result.dailyPrecipitation);
+    setMetricValue("open-meteo-surface-pressure", result.surfacePressure);
+    setMetricValue("open-meteo-msl-pressure", result.mslPressure);
+    setText(elements["open-meteo-updated"], `Modelo ${formatTimestamp(result.timestamp)}`);
+    setText(elements["open-meteo-status"], `Estimaciones de modelo para ${AREQUIPA_REFERENCE.name}; no son lecturas de estación.`);
+    elements["open-meteo-status"].classList.remove("error");
+    generateReport();
+  } catch (error) {
+    if (requestId !== openMeteoRequestId) return;
+    openMeteoWeather = null;
+    for (const id of [
+      "open-meteo-temperature",
+      "open-meteo-temperature-min",
+      "open-meteo-temperature-max",
+      "open-meteo-humidity",
+      "open-meteo-rain",
+      "open-meteo-surface-pressure",
+      "open-meteo-msl-pressure",
+    ]) {
+      setText(elements[id], "--");
+    }
+    setText(elements["open-meteo-updated"], "No disponible");
+    setText(elements["open-meteo-status"], `No se pudieron consultar las estimaciones: ${error.message}`);
+    elements["open-meteo-status"].classList.add("error");
+    console.error("Unable to load Open-Meteo estimates", error);
+    generateReport();
+  }
 }
 
 function createEventElement(event, { official = false } = {}) {
@@ -584,56 +635,6 @@ function updateRiskCounts() {
   }
 }
 
-async function saveReading() {
-  if (!currentWeather) {
-    showNotice("No hay una estimación meteorológica disponible para guardar.", true);
-    return;
-  }
-  const reading = {
-    date: currentWeather.date,
-    locationId: currentWeather.locationId,
-    temperature: currentWeather.current.temperature,
-    temperatureMin: currentWeather.temperature.min,
-    temperatureMax: currentWeather.temperature.max,
-    humidity: currentWeather.current.humidity,
-    humidityMin: currentWeather.humidity.min,
-    humidityMax: currentWeather.humidity.max,
-    pressure: currentWeather.current.pressure,
-    pressureMin: currentWeather.pressure.min,
-    pressureMax: currentWeather.pressure.max,
-    rain: currentWeather.rain,
-  };
-  if (LOCAL_STORAGE_MODE) {
-    readings.unshift({
-      ...reading,
-      id: crypto.randomUUID(),
-      recordedAt: new Date().toISOString(),
-      location: LOCATIONS[currentWeather.locationId].name,
-    });
-    if (!persistLocalData()) {
-      readings.shift();
-      return;
-    }
-    renderReadings();
-    showNotice("Estimación de modelo guardada en el almacenamiento local de este navegador.");
-    return;
-  }
-  elements["save-reading"].disabled = true;
-  elements["save-reading-history"].disabled = true;
-  try {
-    const result = await writeSharedHistory({ action: "reading", reading });
-    readings.unshift(result.reading);
-    renderReadings();
-    showNotice(`Estimación de modelo de ${result.reading.location} guardada en el historial compartido.`);
-  } catch (error) {
-    showNotice(error.message, true);
-    console.error("Unable to save shared weather reading", error);
-  } finally {
-    elements["save-reading"].disabled = false;
-    elements["save-reading-history"].disabled = false;
-  }
-}
-
 function dateInputValue(date) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Lima",
@@ -649,6 +650,170 @@ function initializeHistoryDates() {
   thirtyDaysAgo.setDate(today.getDate() - 30);
   elements["history-from"].value = dateInputValue(thirtyDaysAgo);
   elements["history-to"].value = dateInputValue(today);
+  elements["archive-date"].value = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function displayArchiveValue(value, digits = 1, suffix = "") {
+  return value === null || !Number.isFinite(Number(value))
+    ? "Sin datos"
+    : `${formatNumber(Number(value), digits)}${suffix}`;
+}
+
+function displayArchiveExtreme(value, timestamp, suffix) {
+  if (value === null || !Number.isFinite(Number(value))) return "Sin datos";
+  return `${formatNumber(Number(value), 1)}${suffix} · ${timestamp ? formatTimestamp(timestamp) : "hora no disponible"}`;
+}
+
+function renderArchiveRows(result) {
+  elements["senamhi-observation-rows"].replaceChildren();
+  if (!result.senamhiSnapshots.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 10;
+    cell.className = "table-empty";
+    cell.textContent = "No hay consultas SENAMHI archivadas para esta fecha.";
+    row.append(cell);
+    elements["senamhi-observation-rows"].append(row);
+  } else {
+    result.senamhiSnapshots.forEach((snapshot) => {
+      const row = document.createElement("tr");
+      const cells = [
+        formatTimestamp(snapshot.snapshotAt),
+        snapshot.departmentName,
+        snapshot.available
+          ? `${snapshot.stationName || snapshot.stationId} (${snapshot.stationId || "sin código"})`
+          : snapshot.error || "Sin lectura disponible",
+        snapshot.stationDistanceKm === null
+          ? "—"
+          : `${formatNumber(snapshot.stationDistanceKm, 1)} km`,
+        snapshot.observationDate && snapshot.observationTime
+          ? `${snapshot.observationDate} ${snapshot.observationTime}`
+          : "—",
+        displayArchiveValue(snapshot.temperatureC, 1, " °C"),
+        displayArchiveValue(snapshot.temperatureMinC, 1, " °C"),
+        displayArchiveValue(snapshot.temperatureMaxC, 1, " °C"),
+        displayArchiveValue(snapshot.humidityPct, 0, " %"),
+        displayArchiveValue(snapshot.precipitationMmH, 1, " mm/h"),
+      ];
+      cells.forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.append(cell);
+      });
+      elements["senamhi-observation-rows"].append(row);
+    });
+  }
+
+  elements["archive-department-rows"].replaceChildren();
+  result.departments.forEach((department) => {
+    const row = document.createElement("tr");
+    const cells = [
+      department.name,
+      `${department.temperature.stationCount} temp. / ${department.pressure.stationCount} QNH`,
+      displayArchiveValue(department.temperature.average, 1, " °C"),
+      displayArchiveExtreme(department.temperature.minimum, department.temperature.minimumAt, " °C"),
+      displayArchiveExtreme(department.temperature.maximum, department.temperature.maximumAt, " °C"),
+      displayArchiveValue(department.pressure.average, 1, " hPa"),
+      displayArchiveExtreme(department.pressure.minimum, department.pressure.minimumAt, " hPa"),
+      displayArchiveExtreme(department.pressure.maximum, department.pressure.maximumAt, " hPa"),
+    ];
+    cells.forEach((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    });
+    elements["archive-department-rows"].append(row);
+  });
+  if (!result.departments.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 8;
+    cell.className = "table-empty";
+    cell.textContent = "No hay departamentos para mostrar.";
+    row.append(cell);
+    elements["archive-department-rows"].append(row);
+  }
+
+  elements["archive-observation-rows"].replaceChildren();
+  if (!result.snapshots.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.className = "table-empty";
+    cell.textContent = "Sin observaciones METAR archivadas para esta fecha.";
+    row.append(cell);
+    elements["archive-observation-rows"].append(row);
+    return;
+  }
+  result.snapshots.forEach((observation) => {
+    const row = document.createElement("tr");
+    const cells = [
+      formatTimestamp(observation.snapshotAt),
+      observation.stationId,
+      observation.departmentName,
+      displayArchiveValue(observation.temperatureC, 1, " °C"),
+      displayArchiveValue(observation.dewpointC, 1, " °C"),
+      displayArchiveValue(observation.pressureHpa, 1, " hPa"),
+      observation.raw,
+    ];
+    cells.forEach((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    });
+    elements["archive-observation-rows"].append(row);
+  });
+}
+
+async function loadMetarArchive() {
+  if (!LOCAL_STORAGE_MODE) {
+    setText(
+      elements["archive-status"],
+      "El archivo horario está habilitado únicamente en el servicio local; todavía no está publicado.",
+    );
+    return;
+  }
+  try {
+    const date = elements["archive-date"].value;
+    const response = await fetch(
+      `/api/weather/archive?date=${encodeURIComponent(date)}`,
+      { cache: "no-store" },
+    );
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || `El servicio respondió HTTP ${response.status}.`);
+    }
+    if (
+      !Array.isArray(result.departments) ||
+      !Array.isArray(result.snapshots) ||
+      !Array.isArray(result.senamhiSnapshots)
+    ) {
+      throw new TypeError("El archivo METAR devolvió un formato no válido.");
+    }
+    renderArchiveRows(result);
+    elements["archive-status"].classList.remove("error");
+    const senamhiLatest = new Map();
+    result.senamhiSnapshots.forEach((snapshot) => {
+      if (!senamhiLatest.has(snapshot.departmentId)) {
+        senamhiLatest.set(snapshot.departmentId, snapshot);
+      }
+    });
+    const senamhiCovered = [...senamhiLatest.values()].filter((snapshot) => snapshot.available).length;
+    const metarCovered = result.departments.filter((department) => department.stationCount > 0).length;
+    setText(
+      elements["archive-status"],
+      `${result.senamhiSnapshots.length} consultas SENAMHI archivadas · cobertura actual en ${senamhiCovered} de 25 departamentos; METAR en ${metarCovered} · última captura: ${result.senamhiSnapshots[0] ? formatTimestamp(result.senamhiSnapshots[0].snapshotAt) : "ninguna"}.`,
+    );
+  } catch (error) {
+    elements["archive-status"].classList.add("error");
+    setText(elements["archive-status"], `No se pudo consultar el archivo METAR local: ${error.message}`);
+    console.error("Unable to load local METAR archive", error);
+  }
 }
 
 async function loadHistory() {
@@ -747,7 +912,7 @@ function renderReadings() {
     const cell = document.createElement("td");
     cell.colSpan = 6;
     cell.className = "table-empty";
-    cell.textContent = "No hay resúmenes que coincidan. Guarda una estimación de modelo desde Estado actual o cambia los filtros.";
+    cell.textContent = "No hay registros históricos legados que coincidan. Las nuevas capturas reales están en el archivo METAR de esta página.";
     row.append(cell);
     elements["reading-rows"].append(row);
     return;
@@ -921,28 +1086,27 @@ async function saveEvent(formEvent) {
 
 function generateReport(force = false) {
   if (messageCustomized && !force) return;
-  const location = LOCATIONS[currentLocationId].name;
   const time = new Intl.DateTimeFormat("es-PE", {
     dateStyle: "short",
     timeStyle: "short",
     timeZone: "America/Lima",
   }).format(new Date());
-  const lines = [`REPORTE CLIMA SUR · ${location}`, `Actualizado: ${time}`];
-  if (currentWeather) {
+  const lines = ["REPORTE METQUAKE · Fuentes diferenciadas", `Actualizado: ${time}`];
+  if (openMeteoWeather) {
     lines.push(
-      `Temperatura: ${formatNumber(currentWeather.current.temperature)} °C (mín. ${formatNumber(currentWeather.temperature.min)} / máx. ${formatNumber(currentWeather.temperature.max)} °C)`,
-      `Humedad: ${formatNumber(currentWeather.current.humidity, 0)} % (mín. ${formatNumber(currentWeather.humidity.min, 0)} / máx. ${formatNumber(currentWeather.humidity.max, 0)} %)`,
-      `Presión: ${formatNumber(currentWeather.current.pressure, 0)} hPa (mín. ${formatNumber(currentWeather.pressure.min, 0)} / máx. ${formatNumber(currentWeather.pressure.max, 0)} hPa)`,
-      `Lluvia estimada hoy: ${formatNumber(currentWeather.rain)} mm`,
-      "Rangos basados en estimaciones de modelo, no en estación oficial.",
+      `OPEN-METEO (estimación, referencia ${AREQUIPA_REFERENCE.name}): temperatura ${formatNumber(openMeteoWeather.temperature)} °C (mín. ${formatNumber(openMeteoWeather.temperatureMin)} / máx. ${formatNumber(openMeteoWeather.temperatureMax)} °C), humedad ${formatNumber(openMeteoWeather.humidity, 0)} %, lluvia diaria ${formatNumber(openMeteoWeather.dailyPrecipitation)} mm, presión de superficie ${formatNumber(openMeteoWeather.surfacePressure)} hPa y presión a nivel del mar ${formatNumber(openMeteoWeather.mslPressure)} hPa.`,
     );
+  }
+  if (currentWeather) {
+    lines.push(`SENAMHI (observación de estación): ${currentWeather.stationName || "estación"}${currentWeather.stationDistanceKm === null ? "" : `, a ${formatNumber(currentWeather.stationDistanceKm, 1)} km`}: temperatura ${formatNumber(currentWeather.temperature.current)} °C (mín. ${formatNumber(currentWeather.temperature.min)} / máx. ${formatNumber(currentWeather.temperature.max)} °C), humedad ${formatNumber(currentWeather.humidity, 0)} %, precipitación ${formatNumber(currentWeather.precipitation)} mm/h; presión atmosférica no reportada por esta consulta.`);
+    lines.push(`Consulta archivada: ${currentWeather.capturedAt ? formatTimestamp(currentWeather.capturedAt) : "sin datos"}.`);
   } else {
-    lines.push("Datos meteorológicos actuales no disponibles.");
+    lines.push("SENAMHI: sin observaciones archivadas disponibles.");
   }
   if (latestStationObservation) {
     lines.push(
-      `Observación METAR SPQU (${formatTimestamp(latestStationObservation.reportTime)}): ${formatNumber(latestStationObservation.temperatureC)} °C, punto de rocío ${formatNumber(latestStationObservation.dewpointC)} °C, QNH ${formatNumber(latestStationObservation.qnhHpa, 0)} hPa, viento ${formatWind(latestStationObservation)}.`,
-      "Lectura del aeropuerto Rodríguez Ballón; no representa toda la ciudad.",
+      `NOAA METAR SPQU (observación ${formatTimestamp(latestStationObservation.reportTime)}): temperatura ${formatNumber(latestStationObservation.temperatureC)} °C, punto de rocío ${formatNumber(latestStationObservation.dewpointC)} °C, QNH ${formatNumber(latestStationObservation.qnhHpa, 0)} hPa, viento ${formatWind(latestStationObservation)}.`,
+      "Lectura del aeropuerto Rodríguez Ballón; no representa toda la ciudad. El METAR no reporta directamente humedad relativa ni precipitación acumulada.",
     );
   }
   if (elements["official-status"].classList.contains("error")) {
@@ -1024,19 +1188,14 @@ function bindEvents() {
       setActiveTab(tabs[next].dataset.tab, true);
     });
   });
-  elements["location-select"].addEventListener("change", () => {
-    currentLocationId = elements["location-select"].value;
-    loadWeather();
-  });
-  elements["extreme-filter"].addEventListener("change", applyExtremeFilter);
   elements["refresh-button"].addEventListener("click", () => {
     loadWeather();
+    loadOpenMeteo();
     loadOfficialAlerts();
     loadStationObservations();
   });
   elements["refresh-station"].addEventListener("click", loadStationObservations);
-  elements["save-reading"].addEventListener("click", saveReading);
-  elements["save-reading-history"].addEventListener("click", saveReading);
+  elements["archive-date"].addEventListener("change", loadMetarArchive);
   elements["current-event-filter"].addEventListener("change", renderActiveEvents);
   [
     "history-from",
@@ -1071,13 +1230,17 @@ initializeHistoryDates();
 bindEvents();
 updateClock();
 setInterval(updateClock, 1000);
-applyExtremeFilter();
 renderReadings();
 renderAllEvents();
 updateMessageCount();
 generateReport();
 loadHistory();
 loadWeather();
+loadOpenMeteo();
 loadOfficialAlerts();
 loadStationObservations();
+setInterval(loadOpenMeteo, 15 * 60 * 1000);
 setInterval(loadStationObservations, 15 * 60 * 1000);
+setInterval(loadWeather, 5 * 60 * 1000);
+loadMetarArchive();
+setInterval(loadMetarArchive, 5 * 60 * 1000);

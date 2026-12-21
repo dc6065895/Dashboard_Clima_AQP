@@ -5,7 +5,8 @@
   "scripts": {
     "build:metquake": "python3 scripts/build_metquake.py",
     "build:pages": "python3 scripts/build_pages.py",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:metar": "python3 -m unittest discover -s tests -p 'test_*.py'"
   },
   "dependencies": {
     "jose": "6.3.1"
