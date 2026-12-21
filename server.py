@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve Clima Sur and proxy the official SENAMHI regional advisory list."""
+"""Serve Clima Sur and proxy weather observations and official notices."""
 
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 import json
+import math
 import os
 import re
 
@@ -26,7 +27,11 @@ SENAMHI_DEPARTMENTS = {
 }
 SENAMHI_MAP_URL = "https://www.senamhi.gob.pe/mapas/mapa-avisos-meteorologicos/index.php"
 NOAA_DIRECTORY = "https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/NSA/13/"
+AIRPORT_METAR_URL = (
+    "https://aviationweather.gov/api/data/metar?ids=SPQU&format=json&hours=24"
+)
 CACHE_SECONDS = 600
+CACHE_METAR_SECONDS = 300
 DATE_PATTERN = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 NUMBER_PATTERN = re.compile(r"\b(\d+)\s*\(vigente\)", re.IGNORECASE)
 SEVERITY_PATTERN = re.compile(r"\b(ROJO|NARANJA|AMARILLO)\b", re.IGNORECASE)
@@ -243,10 +248,80 @@ def get_goes_infrared_loop():
     }
 
 
+def get_airport_observations():
+    request = Request(
+        AIRPORT_METAR_URL,
+        headers={
+            "User-Agent": "ClimaSur/1.0 (public weather dashboard)",
+            "Accept": "application/json",
+        },
+    )
+    with urlopen(request, timeout=12) as response:
+        if response.status != 200:
+            raise URLError(f"Aviation Weather Center respondió HTTP {response.status}")
+        reports = json.loads(response.read().decode("utf-8"))
+    if not isinstance(reports, list):
+        raise ValueError("Aviation Weather Center devolvió un informe METAR no válido")
+
+    observations = []
+    for report in reports:
+        if (
+            not isinstance(report, dict)
+            or report.get("icaoId") != "SPQU"
+            or not isinstance(report.get("reportTime"), str)
+            or not isinstance(report.get("rawOb"), str)
+        ):
+            raise ValueError("Aviation Weather Center devolvió una observación METAR no válida")
+        report_time = datetime.fromisoformat(
+            report["reportTime"].replace("Z", "+00:00")
+        )
+        if report_time.tzinfo is None:
+            raise ValueError("Aviation Weather Center devolvió una hora METAR sin zona horaria")
+        report_time = report_time.astimezone(timezone.utc)
+        observations.append(
+            {
+                "reportTime": report_time.isoformat().replace("+00:00", "Z"),
+                "temperatureC": finite_number(report.get("temp")),
+                "dewpointC": finite_number(report.get("dewp")),
+                "qnhHpa": finite_number(report.get("altim")),
+                "windDirectionDeg": finite_number(report.get("wdir")),
+                "windSpeedKt": finite_number(report.get("wspd")),
+                "visibility": report.get("visib") if isinstance(report.get("visib"), str) else None,
+                "sky": report.get("cover") if isinstance(report.get("cover"), str) else None,
+                "raw": report["rawOb"],
+            }
+        )
+    observations.sort(key=lambda observation: observation["reportTime"], reverse=True)
+    return {
+        "station": {
+            "id": "SPQU",
+            "name": "Aeropuerto Internacional Rodríguez Ballón",
+            "latitude": -16.341,
+            "longitude": -71.583,
+            "elevationMeters": 2527,
+        },
+        "observations": observations[:12],
+        "updatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "sourceUrl": "https://aviationweather.gov/data/api/",
+    }
+
+
+def finite_number(value):
+    return (
+        value
+        if isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        else None
+    )
+
+
 class ClimaSurHandler(SimpleHTTPRequestHandler):
     cache_lock = Lock()
     cached_data = None
     cached_at = 0.0
+    cached_metar_data = None
+    cached_metar_at = 0.0
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -260,6 +335,26 @@ class ClimaSurHandler(SimpleHTTPRequestHandler):
                 self.log_error("GOES-19 infrared loop request failed: %s", error)
                 self.send_json(
                     {"error": "No fue posible consultar las imágenes infrarrojas de GOES-19."},
+                    status=502,
+                )
+                return
+            self.send_json(data, cache_control="public, max-age=300")
+            return
+        if parsed_url.path == "/api/weather/stations":
+            try:
+                with self.cache_lock:
+                    now = datetime.now().timestamp()
+                    if (
+                        self.cached_metar_data is None
+                        or now - self.cached_metar_at >= CACHE_METAR_SECONDS
+                    ):
+                        self.cached_metar_data = get_airport_observations()
+                        self.cached_metar_at = now
+                    data = self.cached_metar_data
+            except (URLError, TimeoutError, UnicodeDecodeError, ValueError, TypeError) as error:
+                self.log_error("Airport METAR request failed: %s", error)
+                self.send_json(
+                    {"error": "No fue posible consultar las observaciones METAR del aeropuerto de Arequipa."},
                     status=502,
                 )
                 return

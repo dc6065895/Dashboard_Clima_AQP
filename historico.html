@@ -88,7 +88,7 @@
 
         <section class="tab-panel" id="panel-current" role="tabpanel" aria-labelledby="tab-current" data-panel="current">
           <div class="section-heading">
-            <div><span class="eyebrow">LECTURA LOCAL</span><h2>Condiciones <span>de hoy</span></h2></div>
+            <div><span class="eyebrow">MODELO PARA LA LOCALIDAD</span><h2>Condiciones <span>de hoy</span></h2></div>
             <div class="reading-meta"><span class="model-pill">ESTIMACIÓN DE MODELO</span><span id="last-updated">Actualizando…</span></div>
           </div>
 
@@ -125,9 +125,32 @@
             </article>
           </div>
 
+          <section class="panel station-panel" aria-labelledby="station-heading">
+            <div class="panel-heading">
+              <div><span class="eyebrow">OBSERVACIÓN EN ESTACIÓN FIJA · METAR</span><h2 id="station-heading">Aeropuerto Rodríguez Ballón <span>SPQU</span></h2></div>
+              <div class="station-actions"><span id="station-observation-updated">Consultando estación…</span><button class="button button-quiet" id="refresh-station" type="button">Actualizar</button></div>
+            </div>
+            <p class="station-disclaimer" id="station-observation-status">Lecturas observadas del aeropuerto; no representan toda Arequipa. Se muestran informes recientes y aún no se archivan automáticamente en D1.</p>
+            <div class="station-metrics" aria-live="polite">
+              <div><span>Temperatura</span><strong id="station-temperature">-- °C</strong></div>
+              <div><span>Punto de rocío</span><strong id="station-dewpoint">-- °C</strong></div>
+              <div><span>QNH (altímetro)</span><strong id="station-pressure">-- hPa</strong></div>
+              <div><span>Viento</span><strong id="station-wind">--</strong></div>
+              <div><span>Visibilidad</span><strong id="station-visibility">--</strong></div>
+            </div>
+            <div class="table-scroll station-table-scroll">
+              <table>
+                <thead><tr><th>Observación local</th><th>Temp.</th><th>Punto de rocío</th><th>QNH</th><th>Viento</th></tr></thead>
+                <tbody id="station-observation-rows"><tr><td class="table-empty" colspan="5">Esperando informes METAR…</td></tr></tbody>
+              </table>
+            </div>
+            <p class="station-raw-report" id="station-raw-report">Informe METAR: --</p>
+            <p class="station-source">Fuente: <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> · La humedad relativa y la lluvia no se reportan como lecturas directas en este METAR.</p>
+          </section>
+
           <div class="current-actions">
             <p>Los máximos y mínimos son el rango previsto para hoy; no son extremos observados por una estación oficial.</p>
-            <button class="button button-primary" id="save-reading" type="button">＋ Guardar lectura</button>
+            <button class="button button-primary" id="save-reading" type="button">＋ Guardar estimación</button>
           </div>
 
           <div class="content-grid">
@@ -153,6 +176,10 @@
                 <div class="empty-state"><span>◌</span><p>Cargando avisos y eventos registrados…</p></div>
               </div>
               <div class="official-source" id="official-status">Avisos oficiales: consultando SENAMHI…</div>
+              <div class="official-report-links">
+                <a href="https://observatorio.senamhi.gob.pe/gestion-riesgo-desastres/avisos-meteorologicos" target="_blank" rel="noopener noreferrer">Avisos meteorológicos oficiales ↗</a>
+                <a href="https://www.senamhi.gob.pe/index.php?dp=arequipa&amp;p=aviso-24H" target="_blank" rel="noopener noreferrer">Pronóstico de lluvias 24 h ↗</a>
+              </div>
             </section>
 
             <section class="panel risk-panel">
@@ -170,7 +197,7 @@
         <section class="tab-panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" data-panel="history" hidden>
           <div class="section-heading">
             <div><span class="eyebrow">DATOS CAPTURADOS EN ESTE NAVEGADOR</span><h2>Registro <span>histórico</span></h2></div>
-            <button class="button button-quiet" id="save-reading-history" type="button">＋ Guardar lectura actual</button>
+            <button class="button button-quiet" id="save-reading-history" type="button">＋ Guardar estimación actual</button>
           </div>
           <section class="panel filter-panel">
             <div class="filter-grid">
@@ -183,12 +210,12 @@
             </div>
           </section>
           <section class="panel table-panel">
-            <div class="panel-heading"><div><span class="eyebrow">RESÚMENES DIARIOS GUARDADOS</span><h2>Lecturas <span>meteorológicas</span></h2></div><span class="result-count" id="reading-count">0 lecturas</span></div>
+            <div class="panel-heading"><div><span class="eyebrow">ESTIMACIONES DIARIAS GUARDADAS · OPEN-METEO</span><h2>Resumen <span>histórico</span></h2></div><span class="result-count" id="reading-count">0 resúmenes</span></div>
             <p class="history-status" id="history-status" role="status" aria-live="polite">Consultando la base de datos del historial…</p>
             <div class="table-scroll">
               <table>
                 <thead><tr><th>Fecha / hora</th><th>Localidad</th><th>Temp. máx. / mín.</th><th>Humedad máx. / mín.</th><th>Presión máx. / mín.</th><th>Lluvia</th></tr></thead>
-                <tbody id="reading-rows"><tr><td class="table-empty" colspan="6">Todavía no hay lecturas. Guarda la primera desde el estado actual.</td></tr></tbody>
+                <tbody id="reading-rows"><tr><td class="table-empty" colspan="6">Todavía no hay resúmenes guardados. Guarda una estimación desde el estado actual.</td></tr></tbody>
               </table>
             </div>
           </section>

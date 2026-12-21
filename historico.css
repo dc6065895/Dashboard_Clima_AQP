@@ -142,6 +142,19 @@ select, input, textarea { min-width: 0; color: #cbd9e0; background: #192631; bor
 .empty-state p { font-size: 9px; }
 .official-source { margin-top: 10px; padding-top: 9px; color: #72848c; border-top: 1px solid #ffffff12; font: 8px/1.5 var(--mono); }
 .official-source.error { color: #e6a49b; }
+.official-report-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 7px; color: #9fc5d2; font-size: 8px; }
+.official-report-links a:hover, .station-source a:hover { color: #e3f3f5; text-decoration: underline; }
+.station-panel { margin-top: 12px; }
+.station-actions { display: flex; align-items: center; gap: 9px; color: #81939a; font: 8px var(--mono); }
+.station-disclaimer { margin: 8px 0 11px; color: #889aa0; font-size: 9px; }
+.station-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }
+.station-metrics > div { display: grid; gap: 3px; padding: 8px 9px; background: #1c2832; border: 1px solid #2e3e49; border-radius: 6px; }
+.station-metrics span { color: #83949b; font: 8px var(--mono); }
+.station-metrics strong { color: #d6e5e8; font: 600 12px var(--display); }
+.station-table-scroll { max-height: 225px; }
+.station-raw-report { margin-top: 9px; color: #b6c8ce; font: 8px/1.5 var(--mono); overflow-wrap: anywhere; }
+.station-source { margin-top: 5px; color: #74858d; font-size: 8px; }
+.station-source a { color: #9fc5d2; }
 .risk-list { display: grid; }
 .risk-list > div { display: flex; align-items: center; gap: 9px; min-height: 48px; border-top: 1px solid #ffffff10; }
 .risk-icon, .channel-icon { display: grid; place-items: center; flex: 0 0 auto; width: 29px; height: 29px; color: #d9c08c; background: #322c20; border-radius: 7px; font-size: 17px; }
@@ -250,6 +263,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .metric-range { gap: 3px 5px; }
   .metric-range span, .metric-range strong { font-size: 8px; }
   .current-actions { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .station-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .station-metrics > div:last-child { grid-column: span 2; }
+  .station-actions { align-items: flex-end; flex-direction: column; }
   .content-grid, .notification-grid { grid-template-columns: 1fr; }
   .panel { padding: 12px; }
   .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

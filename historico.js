@@ -60,6 +60,16 @@ const elements = Object.fromEntries(
     "current-event-filter",
     "active-alerts",
     "official-status",
+    "station-observation-updated",
+    "station-observation-status",
+    "station-temperature",
+    "station-dewpoint",
+    "station-pressure",
+    "station-wind",
+    "station-visibility",
+    "station-observation-rows",
+    "station-raw-report",
+    "refresh-station",
     "seismic-count",
     "volcano-count",
     "tide-count",
@@ -99,6 +109,7 @@ let readings = LOCAL_STORAGE_MODE ? loadStoredArray(STORAGE_KEYS.readings) : [];
 let events = LOCAL_STORAGE_MODE ? loadStoredArray(STORAGE_KEYS.events) : [];
 let activeEvents = LOCAL_STORAGE_MODE ? events.filter((event) => event.status === "active") : [];
 let currentWeather = null;
+let latestStationObservation = null;
 let officialAlerts = [];
 let currentLocationId = elements["location-select"].value;
 let messageCustomized = false;
@@ -471,6 +482,97 @@ async function loadOfficialAlerts() {
   generateReport();
 }
 
+function formatWind(observation) {
+  if (observation.windSpeedKt === null) return "--";
+  const direction = observation.windDirectionDeg === null
+    ? "VRB"
+    : `${Math.round(observation.windDirectionDeg)}°`;
+  return `${direction} ${formatNumber(observation.windSpeedKt, 0)} kt`;
+}
+
+function renderStationObservations(result) {
+  const [latest, ...recent] = result.observations;
+  latestStationObservation = latest ?? null;
+  if (!latest) {
+    setText(elements["station-observation-status"], "La estación no ha publicado informes METAR en las últimas 24 horas.");
+    setText(elements["station-observation-updated"], `Consultado ${formatTimestamp(result.updatedAt)}`);
+    clearStationValues("No hay observaciones disponibles.");
+    return;
+  }
+  const ageMinutes = Math.max(0, (Date.now() - Date.parse(latest.reportTime)) / 60_000);
+  const staleMessage = ageMinutes > 180
+    ? " El informe más reciente tiene más de 3 horas; confirma su vigencia en la fuente."
+    : "";
+  setText(elements["station-observation-status"], `Último informe observado: ${formatTimestamp(latest.reportTime)}.${staleMessage}`);
+  setText(elements["station-observation-updated"], `Consulta ${formatTimestamp(result.updatedAt)}`);
+  setText(elements["station-temperature"], `${formatNumber(latest.temperatureC)} °C`);
+  setText(elements["station-dewpoint"], `${formatNumber(latest.dewpointC)} °C`);
+  setText(elements["station-pressure"], `${formatNumber(latest.qnhHpa, 0)} hPa`);
+  setText(elements["station-wind"], formatWind(latest));
+  setText(elements["station-visibility"], latest.visibility ?? "--");
+  setText(elements["station-raw-report"], `Informe METAR: ${latest.raw}`);
+  elements["station-observation-rows"].replaceChildren();
+  [latest, ...recent].forEach((observation) => {
+    const row = document.createElement("tr");
+    const values = [
+      formatTimestamp(observation.reportTime),
+      `${formatNumber(observation.temperatureC)} °C`,
+      `${formatNumber(observation.dewpointC)} °C`,
+      `${formatNumber(observation.qnhHpa, 0)} hPa`,
+      formatWind(observation),
+    ];
+    values.forEach((value) => {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    });
+    elements["station-observation-rows"].append(row);
+  });
+}
+
+function clearStationValues(message) {
+  for (const [id, value] of [
+    ["station-temperature", "-- °C"],
+    ["station-dewpoint", "-- °C"],
+    ["station-pressure", "-- hPa"],
+    ["station-wind", "--"],
+    ["station-visibility", "--"],
+    ["station-raw-report", "Informe METAR: --"],
+  ]) {
+    setText(elements[id], value);
+  }
+  const row = document.createElement("tr");
+  const cell = document.createElement("td");
+  cell.colSpan = 5;
+  cell.className = "table-empty";
+  cell.textContent = message;
+  row.append(cell);
+  elements["station-observation-rows"].replaceChildren(row);
+}
+
+async function loadStationObservations() {
+  elements["refresh-station"].disabled = true;
+  try {
+    const response = await fetch("/api/weather/stations", { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `El servicio respondió HTTP ${response.status}.`);
+    if (!result.station?.id || !Array.isArray(result.observations)) {
+      throw new TypeError("La respuesta de observaciones de estación no es válida.");
+    }
+    renderStationObservations(result);
+    generateReport();
+  } catch (error) {
+    latestStationObservation = null;
+    setText(elements["station-observation-status"], `No se pudieron consultar las observaciones de SPQU (${error.message}).`);
+    setText(elements["station-observation-updated"], "Datos no disponibles");
+    clearStationValues("No se pudo consultar la estación.");
+    console.error("Unable to load airport METAR observations", error);
+    generateReport();
+  } finally {
+    elements["refresh-station"].disabled = false;
+  }
+}
+
 function updateRiskCounts() {
   const active = getActiveLocalEvents();
   for (const [type, elementId] of [
@@ -484,7 +586,7 @@ function updateRiskCounts() {
 
 async function saveReading() {
   if (!currentWeather) {
-    showNotice("No hay una lectura meteorológica disponible para guardar.", true);
+    showNotice("No hay una estimación meteorológica disponible para guardar.", true);
     return;
   }
   const reading = {
@@ -513,7 +615,7 @@ async function saveReading() {
       return;
     }
     renderReadings();
-    showNotice("Lectura guardada en el almacenamiento local de este navegador.");
+    showNotice("Estimación de modelo guardada en el almacenamiento local de este navegador.");
     return;
   }
   elements["save-reading"].disabled = true;
@@ -522,7 +624,7 @@ async function saveReading() {
     const result = await writeSharedHistory({ action: "reading", reading });
     readings.unshift(result.reading);
     renderReadings();
-    showNotice(`Lectura de ${result.reading.location} guardada en el historial compartido.`);
+    showNotice(`Estimación de modelo de ${result.reading.location} guardada en el historial compartido.`);
   } catch (error) {
     showNotice(error.message, true);
     console.error("Unable to save shared weather reading", error);
@@ -638,14 +740,14 @@ function renderReadings() {
       return true;
     })
     .sort((a, b) => new Date(b.recordedAt) - new Date(a.recordedAt));
-  setText(elements["reading-count"], `${matches.length} ${matches.length === 1 ? "lectura" : "lecturas"}`);
+  setText(elements["reading-count"], `${matches.length} ${matches.length === 1 ? "resumen" : "resúmenes"}`);
   elements["reading-rows"].replaceChildren();
   if (!matches.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.colSpan = 6;
     cell.className = "table-empty";
-    cell.textContent = "No hay lecturas que coincidan. Guarda una desde Estado actual o cambia los filtros.";
+    cell.textContent = "No hay resúmenes que coincidan. Guarda una estimación de modelo desde Estado actual o cambia los filtros.";
     row.append(cell);
     elements["reading-rows"].append(row);
     return;
@@ -837,21 +939,23 @@ function generateReport(force = false) {
   } else {
     lines.push("Datos meteorológicos actuales no disponibles.");
   }
-  const active = getCurrentEventItems();
-  if (active.length) {
+  if (latestStationObservation) {
     lines.push(
-      `Eventos activos: ${active.map((event) => {
-        const label = event.title || EVENT_TYPES[event.type] || EVENT_TYPES.other;
-        const details = [event.location, event.description].filter(Boolean).join(" — ");
-        return details ? `${label} (${details})` : label;
-      }).join("; ")}`,
+      `Observación METAR SPQU (${formatTimestamp(latestStationObservation.reportTime)}): ${formatNumber(latestStationObservation.temperatureC)} °C, punto de rocío ${formatNumber(latestStationObservation.dewpointC)} °C, QNH ${formatNumber(latestStationObservation.qnhHpa, 0)} hPa, viento ${formatWind(latestStationObservation)}.`,
+      "Lectura del aeropuerto Rodríguez Ballón; no representa toda la ciudad.",
     );
-  } else if (elements["official-status"].classList.contains("error")) {
-    lines.push("Avisos SENAMHI: no fue posible verificar los avisos vigentes.");
-    lines.push("Eventos locales activos: ninguno registrado.");
-  } else {
-    lines.push("Eventos activos: ninguno registrado o verificado.");
   }
+  if (elements["official-status"].classList.contains("error")) {
+    lines.push("Avisos SENAMHI: no fue posible verificar los avisos vigentes.");
+  } else if (officialAlerts.length) {
+    lines.push(`Avisos SENAMHI vigentes: ${officialAlerts.map((alert) => `N.° ${alert.number} ${alert.title}`).join("; ")}.`);
+  } else {
+    lines.push("Avisos SENAMHI Arequipa: ninguno vigente a la hora de consulta.");
+  }
+  const localEvents = getActiveLocalEvents();
+  lines.push(localEvents.length
+    ? `Eventos locales activos: ${localEvents.map((event) => `${event.title || EVENT_TYPES[event.type] || EVENT_TYPES.other} (${event.location})`).join("; ")}.`
+    : "Eventos locales activos: ninguno registrado.");
   elements["message-text"].value = lines.join("\n");
   messageCustomized = false;
   updateMessageCount();
@@ -928,7 +1032,9 @@ function bindEvents() {
   elements["refresh-button"].addEventListener("click", () => {
     loadWeather();
     loadOfficialAlerts();
+    loadStationObservations();
   });
+  elements["refresh-station"].addEventListener("click", loadStationObservations);
   elements["save-reading"].addEventListener("click", saveReading);
   elements["save-reading-history"].addEventListener("click", saveReading);
   elements["current-event-filter"].addEventListener("change", renderActiveEvents);
@@ -973,3 +1079,5 @@ generateReport();
 loadHistory();
 loadWeather();
 loadOfficialAlerts();
+loadStationObservations();
+setInterval(loadStationObservations, 15 * 60 * 1000);
