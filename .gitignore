@@ -1,4 +1,5 @@
 dist/
+dist-metquake/
 node_modules/
 .dev.vars
 .wrangler/

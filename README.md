@@ -12,6 +12,8 @@ python3 server.py
 
 Abre `http://localhost:8000` en el navegador. El servidor integrado publica los archivos y sirve las API de avisos SENAMHI y del bucle infrarrojo GOES-19. Se necesita conexión a internet para consultar sus fuentes públicas.
 
+El panel **Histórico y riesgos** está disponible en `http://localhost:8000/historico.html` y también desde la navegación de Clima Sur. Consulta estimaciones actuales y el pronóstico de Open-Meteo, guarda lecturas y eventos en el almacenamiento local del navegador, y permite filtrar y preparar avisos para compartir. El historial empieza a acumularse desde el uso local; no representa mediciones de estaciones oficiales ni se sincroniza entre dispositivos. La vista previa de Telegram y X abre sus páginas de compartir, pero no envía notificaciones automáticas.
+
 ## Publicar en Cloudflare y enviar avisos por WhatsApp
 
 La integración separa el sitio del servicio de notificaciones:
@@ -103,3 +105,23 @@ El plan gratuito puede bastar para el tráfico pequeño, sujeto a las cuotas y l
 - Radiación solar, presión de superficie, pronóstico, radar y avisos se actualizan cada 15 minutos. El bucle GOES usa los fotogramas recientes disponibles y vuelve a consultarlos cada 15 minutos; las consultas de la lista NOAA pueden almacenarse en caché hasta 5 minutos. En desarrollo local, el servidor conserva cada departamento consultado de SENAMHI por hasta 10 minutos. La selección de región y localidad actualiza el pronóstico, el alcance departamental de los avisos y el centro del mapa.
 
 Las fuentes son servicios públicos de terceros sujetos a disponibilidad, cobertura, políticas de uso y atribución propias. Se requiere conexión a internet para cargar el mapa, las fuentes y las tipografías.
+
+## Sitio independiente de historial: `metquake.pages.dev`
+
+El panel histórico se publica como un proyecto Pages separado del proyecto `clima-sur`. El sitio consulta Open-Meteo y expone eventos y lecturas guardados en D1; la lectura es pública y las escrituras requieren una sesión autorizada de Cloudflare Access. En desarrollo local, el historial se guarda únicamente en el navegador.
+
+### Preparar Cloudflare
+
+1. En **Workers & Pages**, crea el proyecto Pages `metquake` conectándolo al repositorio GitHub `dc6065895/Dashboard_Clima_AQP`. Selecciona la rama de producción `metquake`, el directorio raíz del repositorio y no uses Direct Upload. Esta rama independiente evita activar el despliegue existente de `clima-sur`.
+2. Configura el comando de compilación `python3 scripts/build_metquake.py` y el directorio de salida `dist-metquake`. El directorio `functions/` permanece en la raíz y contiene las Pages Functions.
+3. La configuración auxiliar [`wrangler.metquake.jsonc`](./wrangler.metquake.jsonc) identifica la base `metquake-history` y su carpeta de migraciones. Aplica la migración inicial:
+
+   ```bash
+   npx wrangler d1 migrations apply metquake-history --remote --config=wrangler.metquake.jsonc
+   ```
+
+4. En el proyecto Pages `metquake`, agrega un binding D1 con el nombre `HISTORY_DB` que apunte a `metquake-history`; aplícalo tanto a producción como a Preview y vuelve a desplegar.
+5. Crea una aplicación Cloudflare Access para proteger la ruta `https://metquake.pages.dev/api/history/write`. Configura una política que permita solo la dirección de correo de la cuenta autorizada. En las variables de entorno de Pages agrega `ACCESS_TEAM_DOMAIN` con el dominio `https://<equipo>.cloudflareaccess.com` y `ACCESS_AUD` con el Audience Tag de la aplicación. Configura ambas variables en producción y Preview.
+6. Después de crear el proyecto, conecta el dominio `metquake.pages.dev` en **Custom domains** si Cloudflare no lo asigna automáticamente. Los cambios de configuración, bindings y Access requieren un nuevo despliegue para surtir efecto.
+
+El enlace **Histórico y riesgos** de Clima Sur abre `https://metquake.pages.dev/`. No despliegues el nuevo panel sobre `clima-sur`: ambos proyectos comparten repositorio, pero usan comandos y directorios de salida distintos. Verifica que `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` y el binding `HISTORY_DB` estén definidos antes de habilitar escrituras; la API rechaza cambios si falta D1 o una sesión Access válida.
