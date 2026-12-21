@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#101816" />
     <meta
       name="description"
-      content="Panel local para consultar máximos, mínimos, historial meteorológico y eventos de riesgo en Arequipa."
+      content="Panel para consultar máximos, mínimos, historial meteorológico y eventos de riesgo en Arequipa."
     />
     <title>Histórico y riesgos · Clima Sur</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -150,7 +150,7 @@
               <div><span class="eyebrow">OBSERVACIÓN AERONÁUTICA · FUENTE INDEPENDIENTE</span><h2 id="station-heading">NOAA METAR · Aeropuerto Rodríguez Ballón <span>SPQU</span></h2></div>
               <div class="station-actions"><span id="station-observation-updated">Consultando estación…</span><button class="button button-quiet" id="refresh-station" type="button">Actualizar</button></div>
             </div>
-            <p class="station-disclaimer" id="station-observation-status">Lecturas observadas del aeropuerto; no representan toda Arequipa. El archivo horario local conserva los informes recibidos.</p>
+            <p class="station-disclaimer" id="station-observation-status">Lecturas observadas del aeropuerto; no representan toda Arequipa. El archivo horario conserva los informes recibidos.</p>
             <div class="station-metrics" aria-live="polite">
               <div><span>Temperatura</span><strong id="station-temperature">-- °C</strong></div>
               <div><span>Punto de rocío</span><strong id="station-dewpoint">-- °C</strong></div>
@@ -160,12 +160,12 @@
             </div>
             <div class="table-scroll station-table-scroll">
               <table>
-                <thead><tr><th>Observación local</th><th>Temp.</th><th>Punto de rocío</th><th>QNH</th><th>Viento</th></tr></thead>
+                <thead><tr><th>Hora observada</th><th>Temp.</th><th>Punto de rocío</th><th>QNH</th><th>Viento</th></tr></thead>
                 <tbody id="station-observation-rows"><tr><td class="table-empty" colspan="5">Esperando informes METAR…</td></tr></tbody>
               </table>
             </div>
             <p class="station-raw-report" id="station-raw-report">Informe METAR: --</p>
-            <p class="station-archive-note">Se muestran hasta 12 reportes recientes. El archivo horario local está disponible en la pestaña Registro histórico.</p>
+            <p class="station-archive-note">Se muestran hasta 12 reportes recientes. El archivo horario está disponible en la pestaña Registro histórico.</p>
             <p class="station-source">Fuente: <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> · La humedad relativa y la lluvia no se reportan como lecturas directas en este METAR.</p>
           </section>
 
@@ -243,11 +243,11 @@
               <div><span class="eyebrow">OBSERVACIONES REALES · NOAA AVIATION WEATHER CENTER</span><h2>Archivo METAR <span>por estación</span></h2></div>
               <label class="archive-date-label" for="archive-date">FECHA (PERÚ)<input type="date" id="archive-date" /></label>
             </div>
-            <p class="history-status" id="archive-status" role="status" aria-live="polite">Cargando el archivo local de observaciones…</p>
-            <p class="archive-disclaimer">La captura se ejecuta automáticamente cada hora mientras el servidor local está encendido. Para SENAMHI se consulta una coordenada representativa por departamento; el <a href="https://observatorio.senamhi.gob.pe/investigadores/datos" target="_blank" rel="noopener noreferrer">portal de datos</a> devuelve la estación más cercana y la distancia. Esto no es un promedio de toda la red. Sus datos pueden ser diferidos y el propio portal advierte que no tienen control de calidad. La precipitación se registra en mm/h, no como acumulado diario.</p>
+            <p class="history-status" id="archive-status" role="status" aria-live="polite">Cargando el archivo horario de observaciones…</p>
+            <p class="archive-disclaimer">Un Worker de Cloudflare captura automáticamente cada hora y guarda las consultas en D1. Para SENAMHI se consulta una coordenada representativa por departamento; el <a href="https://observatorio.senamhi.gob.pe/investigadores/datos" target="_blank" rel="noopener noreferrer">portal de datos</a> devuelve la estación más cercana y su distancia. Esto no es un promedio de toda la red: los promedios y extremos por departamento se calculan sobre reportes horarios de las estaciones METAR identificadas allí. Los datos de SENAMHI pueden ser diferidos y el propio portal advierte que no tienen control de calidad. La precipitación se registra en mm/h, no como acumulado diario.</p>
             <div class="table-scroll archive-observations-scroll">
               <table>
-                <thead><tr><th>Consulta local</th><th>Departamento consultado</th><th>Estación devuelta</th><th>Distancia</th><th>Hora observada</th><th>Temp. actual</th><th>Mín. del día</th><th>Máx. del día</th><th>Humedad</th><th>Precipitación</th></tr></thead>
+                <thead><tr><th>Consulta horaria</th><th>Departamento consultado</th><th>Estación devuelta</th><th>Distancia</th><th>Hora observada</th><th>Temp. actual</th><th>Mín. del día</th><th>Máx. del día</th><th>Humedad</th><th>Precipitación</th></tr></thead>
                 <tbody id="senamhi-observation-rows"><tr><td class="table-empty" colspan="10">Esperando las observaciones archivadas…</td></tr></tbody>
               </table>
             </div>
@@ -259,7 +259,7 @@
             </div>
             <div class="table-scroll archive-observations-scroll">
               <table>
-                <thead><tr><th>Captura local</th><th>Estación</th><th>Departamento</th><th>Temp.</th><th>Punto de rocío</th><th>QNH</th><th>Informe METAR</th></tr></thead>
+                <thead><tr><th>Captura horaria</th><th>Estación</th><th>Departamento</th><th>Temp.</th><th>Punto de rocío</th><th>QNH</th><th>Informe METAR</th></tr></thead>
                 <tbody id="archive-observation-rows"><tr><td class="table-empty" colspan="7">Esperando las observaciones archivadas…</td></tr></tbody>
               </table>
             </div>
@@ -298,7 +298,7 @@
                 <a class="button telegram-button" id="share-telegram" href="https://t.me/share/url" target="_blank" rel="noopener noreferrer">Telegram ↗</a>
                 <a class="button x-button" id="share-x" href="https://twitter.com/intent/tweet" target="_blank" rel="noopener noreferrer">X ↗</a>
               </div>
-              <div class="notice notice-warning">Los botones abren la pantalla de compartir de cada servicio. Esta versión local no envía mensajes automáticos ni requiere credenciales de Telegram o X.</div>
+              <div class="notice notice-warning">Los botones abren la pantalla de compartir de cada servicio. Esta versión no envía mensajes automáticos ni requiere credenciales de Telegram o X.</div>
             </section>
             <aside class="panel channels-panel">
               <span class="eyebrow">CANALES DISPONIBLES</span>
@@ -310,7 +310,7 @@
             </aside>
           </div>
         </section>
-        <footer class="page-footer"><span>Metquake · archivo local de observaciones y eventos</span><span>Lecturas METAR: NOAA Aviation Weather Center · Avisos: SENAMHI</span></footer>
+        <footer class="page-footer"><span>Metquake · archivo compartido de observaciones y eventos</span><span>Lecturas METAR: NOAA Aviation Weather Center · Avisos: SENAMHI</span></footer>
       </main>
     </div>
   </body>

@@ -251,9 +251,6 @@ async function loadWeather() {
   elements["refresh-button"].classList.add("is-loading");
   setText(elements["senamhi-current-status"], "Consultando la estación SENAMHI más cercana a Arequipa…");
   try {
-    if (!LOCAL_STORAGE_MODE) {
-      throw new Error("el archivo de observaciones aún está disponible solo en el servicio local");
-    }
     const date = dateInputValue(new Date());
     const response = await fetch(`/api/weather/archive?date=${encodeURIComponent(date)}`, {
       cache: "no-store",
@@ -265,7 +262,7 @@ async function loadWeather() {
       !Array.isArray(result.snapshots) ||
       !Array.isArray(result.senamhiSnapshots)
     ) {
-      throw new TypeError("El archivo local devolvió datos meteorológicos no válidos.");
+      throw new TypeError("El archivo horario devolvió datos meteorológicos no válidos.");
     }
     if (requestId !== weatherRequestId) return;
     const arequipa = result.departments.find((department) => department.id === "arequipa");
@@ -321,11 +318,11 @@ async function loadWeather() {
     setText(elements["senamhi-current-status"], `No se pudieron consultar las observaciones archivadas: ${error.message}`);
     elements["senamhi-current-status"].classList.add("error");
     showNotice(
-      "No se pudo consultar la fuente SENAMHI. Revisa el estado del servicio local.",
+      "No se pudo consultar la fuente SENAMHI. Revisa la disponibilidad del archivo horario.",
       true,
     );
     setText(elements["last-updated"], "Datos no disponibles");
-    console.error("Unable to load archived METAR conditions", error);
+    console.error("Unable to load archived station observations", error);
     generateReport();
   } finally {
     if (requestId === weatherRequestId) {
@@ -771,13 +768,6 @@ function renderArchiveRows(result) {
 }
 
 async function loadMetarArchive() {
-  if (!LOCAL_STORAGE_MODE) {
-    setText(
-      elements["archive-status"],
-      "El archivo horario está habilitado únicamente en el servicio local; todavía no está publicado.",
-    );
-    return;
-  }
   try {
     const date = elements["archive-date"].value;
     const response = await fetch(
@@ -811,8 +801,8 @@ async function loadMetarArchive() {
     );
   } catch (error) {
     elements["archive-status"].classList.add("error");
-    setText(elements["archive-status"], `No se pudo consultar el archivo METAR local: ${error.message}`);
-    console.error("Unable to load local METAR archive", error);
+    setText(elements["archive-status"], `No se pudo consultar el archivo horario: ${error.message}`);
+    console.error("Unable to load weather archive", error);
   }
 }
 

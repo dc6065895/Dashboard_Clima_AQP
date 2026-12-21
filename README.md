@@ -113,20 +113,27 @@ Las fuentes son servicios públicos de terceros sujetos a disponibilidad, cobert
 
 ## Sitio independiente de historial: `metquake.pages.dev`
 
-El panel histórico está configurado como un proyecto Pages separado del proyecto `clima-sur`, pero el recolector horario descrito arriba es solo local y no se ha publicado. En el servicio local, las observaciones METAR se guardan en SQLite; Pages/D1 todavía no ejecuta la captura programada ni recibe este archivo. No despliegues cambios de esta implementación local hasta preparar el recolector de producción y su almacenamiento compartido.
+El panel histórico se publica como un proyecto Pages separado de `clima-sur`. Las capturas programadas se ejecutan en el Worker `metquake-weather-collector` y se guardan en la base D1 `metquake-history`. Al desarrollar en localhost, el recolector Python conserva una copia independiente en SQLite.
 
 ### Preparar Cloudflare
 
 1. En **Workers & Pages**, crea el proyecto Pages `metquake` conectándolo al repositorio GitHub `dc6065895/Dashboard_Clima_AQP`. Selecciona la rama de producción `metquake`, el directorio raíz del repositorio y no uses Direct Upload. Esta rama independiente evita activar el despliegue existente de `clima-sur`.
 2. Configura el comando de compilación `python3 scripts/build_metquake.py` y el directorio de salida `dist-metquake`. El directorio `functions/` permanece en la raíz y contiene las Pages Functions.
-3. La configuración auxiliar [`wrangler.metquake.jsonc`](./wrangler.metquake.jsonc) identifica la base `metquake-history` y su carpeta de migraciones. Aplica la migración inicial:
+3. Las configuraciones [`wrangler.metquake.jsonc`](./wrangler.metquake.jsonc) y [`wrangler.metquake-collector.jsonc`](./wrangler.metquake-collector.jsonc) comparten el binding `HISTORY_DB`. Aplica las migraciones D1:
 
    ```bash
    npx wrangler d1 migrations apply metquake-history --remote --config=wrangler.metquake.jsonc
    ```
 
-4. En el proyecto Pages `metquake`, agrega un binding D1 con el nombre `HISTORY_DB` que apunte a `metquake-history`; aplícalo tanto a producción como a Preview y vuelve a desplegar.
+4. En Pages, vincula `HISTORY_DB` con `metquake-history` en producción y Preview. Despliega el recolector y su cron horario:
+
+   ```bash
+   npx wrangler deploy --config=wrangler.metquake-collector.jsonc
+   ```
+
+   El Worker consulta una coordenada representativa por departamento (concurrencia máxima de cinco); SENAMHI devuelve la estación más cercana. No es un promedio espacial de todas las estaciones de cada región. También captura reportes METAR de NOAA para estaciones del Perú dentro del área consultada. El cron `0 * * * *` se ejecuta cada hora en UTC.
+
 5. Crea una aplicación Cloudflare Access para proteger la ruta `https://metquake.pages.dev/api/history/write`. Configura una política que permita solo la dirección de correo de la cuenta autorizada. En las variables de entorno de Pages agrega `ACCESS_TEAM_DOMAIN` con el dominio `https://<equipo>.cloudflareaccess.com` y `ACCESS_AUD` con el Audience Tag de la aplicación. Configura ambas variables en producción y Preview.
 6. Después de crear el proyecto, conecta el dominio `metquake.pages.dev` en **Custom domains** si Cloudflare no lo asigna automáticamente. Los cambios de configuración, bindings y Access requieren un nuevo despliegue para surtir efecto.
 
-El enlace **Histórico y riesgos** de Clima Sur abre `https://metquake.pages.dev/`. No despliegues el nuevo panel sobre `clima-sur`: ambos proyectos comparten repositorio, pero usan comandos y directorios de salida distintos. Verifica que `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` y el binding `HISTORY_DB` estén definidos antes de habilitar escrituras; la API rechaza cambios si falta D1 o una sesión Access válida.
+El enlace **Histórico y riesgos** de Clima Sur abre `https://metquake.pages.dev/`. No despliegues el nuevo panel sobre `clima-sur`: ambos proyectos comparten repositorio, pero usan comandos y directorios de salida distintos. Verifica que `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` y el binding `HISTORY_DB` estén definidos antes de habilitar escrituras; la API rechaza cambios si falta D1 o una sesión Access válida. El endpoint de archivo horario es de solo lectura y devuelve filas vacías antes de la primera captura exitosa.

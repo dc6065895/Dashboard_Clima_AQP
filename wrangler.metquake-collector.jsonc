@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "metquake-weather-collector",
+  "main": "workers/weather-collector.js",
+  "compatibility_date": "2026-12-21",
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "HISTORY_DB",
+      "database_name": "metquake-history",
+      "database_id": "1c943f43-2d57-4217-bab5-2a9dd2a3ab5c",
+      "migrations_dir": "migrations/history"
+    }
+  ]
+}
